@@ -1,0 +1,334 @@
+const ANILIST_ENDPOINT = 'https://graphql.anilist.co'
+const CACHE_TTL_MS = 30 * 60 * 1000 // 30 minutos
+const STORAGE_CACHE_PREFIX = 'anilist_cache_'
+
+// Guarda promesas en curso para evitar duplicados simultáneos (como React StrictMode)
+const inFlightRequests = new Map()
+
+function getStoredCache(key) {
+  try {
+    const raw = localStorage.getItem(STORAGE_CACHE_PREFIX + key)
+    if (!raw) return null
+
+    const parsed = JSON.parse(raw)
+    if (Date.now() - parsed.timestamp > CACHE_TTL_MS) {
+      localStorage.removeItem(STORAGE_CACHE_PREFIX + key)
+      return null
+    }
+
+    return parsed.data
+  } catch {
+    return null
+  }
+}
+
+function setStoredCache(key, data) {
+  try {
+    localStorage.setItem(
+      STORAGE_CACHE_PREFIX + key,
+      JSON.stringify({ timestamp: Date.now(), data })
+    )
+  } catch {
+    // Si localStorage estuviera lleno, continuamos sin guardar en disco
+  }
+}
+
+async function cachedFetch(cacheKey, fetcherFn) {
+  const cached = getStoredCache(cacheKey)
+  if (cached) {
+    return cached
+  }
+
+  if (inFlightRequests.has(cacheKey)) {
+    return inFlightRequests.get(cacheKey)
+  }
+
+  const promise = fetcherFn()
+    .then((data) => {
+      setStoredCache(cacheKey, data)
+      inFlightRequests.delete(cacheKey)
+      return data
+    })
+    .catch((err) => {
+      inFlightRequests.delete(cacheKey)
+      throw err
+    })
+
+  inFlightRequests.set(cacheKey, promise)
+  return promise
+}
+
+async function runGraphQLQuery(query, variables = {}) {
+  const response = await fetch(ANILIST_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    },
+    body: JSON.stringify({ query, variables }),
+  })
+
+  if (response.status === 429) {
+    const retryAfter = response.headers.get('Retry-After')
+    const waitText = retryAfter
+      ? `Espera unos ${retryAfter} segundos`
+      : 'Espera unos 30-60 segundos'
+    throw new Error(
+      `AniList ha limitado temporalmente las peticiones (demasiadas seguidas). ${waitText} e inténtalo de nuevo.`
+    )
+  }
+
+  const result = await response.json().catch(() => null)
+
+  if (!response.ok || result?.errors) {
+    const apiMessage = result?.errors?.[0]?.message
+    if (response.status === 404 || apiMessage === 'User not found') {
+      throw new Error('No se encontró ningún usuario con ese nombre en AniList')
+    }
+    if (apiMessage === 'Private user') {
+      throw new Error('Este perfil de AniList es privado')
+    }
+    throw new Error(
+      apiMessage || `Error al conectar con AniList (código ${response.status})`
+    )
+  }
+
+  return result.data
+}
+
+export async function fetchPopularCharacters(page = 1, perPage = 50) {
+  const cacheKey = `characters-p${page}-n${perPage}`
+
+  return cachedFetch(cacheKey, async () => {
+    const query = `
+      query ($page: Int, $perPage: Int) {
+        Page(page: $page, perPage: $perPage) {
+          characters(sort: FAVOURITES_DESC) {
+            id
+            name {
+              full
+            }
+            image {
+              large
+            }
+            favourites
+          }
+        }
+      }
+    `
+
+    const data = await runGraphQLQuery(query, { page, perPage })
+    return data.Page.characters
+  })
+}
+
+export async function fetchPopularAnimes(page = 1, perPage = 50) {
+  const cacheKey = `animes-p${page}-n${perPage}`
+
+  return cachedFetch(cacheKey, async () => {
+    const query = `
+      query ($page: Int, $perPage: Int) {
+        Page(page: $page, perPage: $perPage) {
+          media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) {
+            id
+            title {
+              romaji
+              english
+            }
+            coverImage {
+              large
+            }
+            popularity
+          }
+        }
+      }
+    `
+
+    const data = await runGraphQLQuery(query, { page, perPage })
+    return data.Page.media
+  })
+}
+
+export async function fetchHigherOrLowerPool(mode = 'characters', totalPages = 4) {
+  const requests = []
+  for (let page = 1; page <= totalPages; page++) {
+    if (mode === 'animes') {
+      requests.push(fetchPopularAnimes(page, 50))
+    } else {
+      requests.push(fetchPopularCharacters(page, 50))
+    }
+  }
+
+  const pages = await Promise.all(requests)
+  const rawItems = pages.flat()
+
+  const uniqueMap = new Map()
+  for (const item of rawItems) {
+    if (mode === 'animes') {
+      uniqueMap.set(item.id, {
+        id: item.id,
+        name: item.title.english || item.title.romaji,
+        image: item.coverImage.large,
+        value: item.popularity,
+      })
+    } else {
+      uniqueMap.set(item.id, {
+        id: item.id,
+        name: item.name.full,
+        image: item.image.large,
+        value: item.favourites,
+      })
+    }
+  }
+
+  return Array.from(uniqueMap.values())
+}
+
+export async function fetchUserProfile(userName) {
+  const cacheKey = `user-profile-${userName.toLowerCase()}`
+
+  return cachedFetch(cacheKey, async () => {
+    const query = `
+      query ($name: String) {
+        User(name: $name) {
+          id
+          name
+          avatar {
+            medium
+          }
+        }
+      }
+    `
+
+    const data = await runGraphQLQuery(query, { name: userName })
+    return data.User
+  })
+}
+
+export async function fetchUserAnimeList(userName) {
+  const cacheKey = `user-animes-${userName.toLowerCase()}`
+
+  return cachedFetch(cacheKey, async () => {
+    const query = `
+      query ($userName: String) {
+        MediaListCollection(userName: $userName, type: ANIME) {
+          lists {
+            entries {
+              media {
+                id
+                isAdult
+                title {
+                  romaji
+                  english
+                }
+                coverImage {
+                  large
+                }
+                popularity
+              }
+            }
+          }
+        }
+      }
+    `
+
+    const data = await runGraphQLQuery(query, { userName })
+    const lists = data.MediaListCollection?.lists || []
+
+    const uniqueMap = new Map()
+    for (const list of lists) {
+      for (const entry of list.entries) {
+        const media = entry.media
+        if (!media || media.isAdult) continue
+
+        uniqueMap.set(media.id, {
+          id: media.id,
+          name: media.title.english || media.title.romaji,
+          image: media.coverImage.large,
+          value: media.popularity,
+        })
+      }
+    }
+
+    const normalizedPool = Array.from(uniqueMap.values())
+
+    if (normalizedPool.length < 2) {
+      throw new Error(
+        'Esta cuenta necesita al menos 2 animes públicos en su lista para poder jugar'
+      )
+    }
+
+    return normalizedPool
+  })
+}
+
+export async function fetchUserCharactersPool(userName) {
+  const cacheKey = `user-characters-${userName.toLowerCase()}`
+
+  return cachedFetch(cacheKey, async () => {
+    const userAnimes = await fetchUserAnimeList(userName)
+
+    // Tomamos hasta los 50 animes más conocidos de su lista para sacar personajes variados en 1 sola petición
+    const selectedIds = [...userAnimes]
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 50)
+      .map((anime) => anime.id)
+
+    const query = `
+      query ($ids: [Int]) {
+        Page(page: 1, perPage: 50) {
+          media(id_in: $ids, type: ANIME) {
+            id
+            title {
+              romaji
+              english
+            }
+            characters(sort: FAVOURITES_DESC, page: 1, perPage: 8) {
+              nodes {
+                id
+                name {
+                  full
+                }
+                image {
+                  large
+                }
+                favourites
+              }
+            }
+          }
+        }
+      }
+    `
+
+    const data = await runGraphQLQuery(query, { ids: selectedIds })
+    const mediaList = data.Page?.media || []
+
+    const uniqueMap = new Map()
+    for (const media of mediaList) {
+      const animeTitle = media.title.english || media.title.romaji
+      const nodes = media.characters?.nodes || []
+
+      for (const char of nodes) {
+        if (!char || !char.name?.full || uniqueMap.has(char.id)) continue
+
+        uniqueMap.set(char.id, {
+          id: char.id,
+          name: char.name.full,
+          subtitle: animeTitle,
+          image: char.image.large,
+          value: char.favourites,
+        })
+      }
+    }
+
+    const normalizedPool = Array.from(uniqueMap.values())
+
+    if (normalizedPool.length < 2) {
+      throw new Error(
+        'No se encontraron suficientes personajes en los animes de esta lista'
+      )
+    }
+
+    return normalizedPool
+  })
+}
