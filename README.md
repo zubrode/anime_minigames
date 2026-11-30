@@ -6,12 +6,13 @@ An interactive web application of anime-themed minigames powered by the public *
 
 ## ✨ Features
 
-* **Higher or Lower — Popularity Edition:** Guess which anime or character holds higher popularity on AniList.
-  * **Dual Game Modes:** Switch seamlessly between **Characters** (comparing total favorites) and **Anime** (comparing global popularity/members).
-  * **Difficulty Tiers:** Choose between **Easy (Top 50)**, **Normal (Top 200)**, or **Hard (Top 350)** pools.
-  * **Streak Tracking:** Tracks both your current score and personal high score during the session.
-* **AniList Public Profile Sync:** Enter any public AniList username to filter the game pool using that user's personal anime list instead of the global catalog.
-* **Zero-Backend Architecture:** Runs 100% client-side in the browser by querying the AniList GraphQL endpoint directly—no database or API keys required.
+- **Higher or Lower:** Compare characters or anime and guess which one holds higher popularity or total favorites on AniList.
+  - **Dual Game Modes:** Switch seamlessly between **Characters** and **Anime**.
+  - **Difficulty Tiers:** Choose between **Easy (Top 50)**, **Normal (Top 200)**, or **Hard (Top 350)** pools.
+  - **Streak Tracking:** Tracks both your current score and personal high score during the session.
+- **AniCard:** Guess the hidden anime within 10 attempts using progressive clues unlocked as you play—including title initials, source material, studio, tags, and cover art. Supports both global catalog and personal user lists.
+- **Anime Hangman:** Discover the hidden anime title or character name letter by letter before losing your 5 lives.
+- **AniList Public Profile Sync:** Connect any public AniList username (with avatar display) to filter game pools using that user's personal anime list instead of the global catalog.
 
 ---
 
@@ -25,12 +26,16 @@ An interactive web application of anime-themed minigames powered by the public *
 
 ## 🗺️ Roadmap
 
-- [x] **Higher or Lower** (Anime & Character modes + Global/User list filtering)
+- [x] **Higher or Lower** (Anime & Character modes + 3 difficulty tiers + Global/User list filtering)
+- [x] **AniCard** (10-attempt anime guessing with progressive clues: initials, source, studio, tags & cover)
+- [x] **Anime Hangman** (5-life letter-by-letter guessing for anime titles & characters)
 - [ ] **Shared List Mode:** Enter two AniList usernames to play exclusively with anime both users have in common.
-- [ ] **Anime Hangman:** Classic word-guessing game using anime titles or character names with progressive hints.
-- [ ] **Guess the Anime from its Synopsis:** Identify the series from a redacted/censored plot summary.
+- [ ] **AniWordle (Loldle-style Comparator):** Guess an anime and compare its attributes against the secret series using color-coded indicators (🟩 exact match for studio, source, or genres; 🟨 partial genre match) and directional arrows (⬆️ / ⬇️ for release year, episode count, or average score).
+- [ ] **Zoom / Blur Character Guess:** Identify a character starting from a heavily zoomed-in or pixelated portrait that gradually clears up with each wrong guess, unlocking their initial or anime title from attempt 4 onward.
+- [ ] **Redacted Synopsis Quiz:** Guess the anime from its official plot description with proper nouns censored as `[████]`, using either 4 multiple-choice options or a search bar.
+- [ ] **Seiyuu Duel (Voice Actor Challenge):** Leverage AniList's Japanese voice cast data to match characters sharing the same *seiyuu* (e.g., *"Which of these 4 characters shares a voice actor with Levi Ackerman?"*).
+- [ ] **60s Time Attack — "Which Anime Is It?":** Fast-paced 60-second blitz where characters appear back-to-back with 4 anime options to build combo multipliers.
 - [ ] **Anime Chain:** Link anime titles or shared voice actors (*seiyuu*) in a continuous chain without repeating entries.
-- [ ] **Guess the Anime from its Stats:** Deduce the anime based on release year, studio, genres, episode count, and average score.
 
 ---
 

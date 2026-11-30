@@ -96,8 +96,33 @@ async function runGraphQLQuery(query, variables = {}) {
   return result.data
 }
 
+function normalizeAniCardMedia(anime, fallbackRank = null) {
+  const popularRank = anime.rankings?.find(
+    (r) => r.type === 'POPULAR' && r.allTime
+  )?.rank
+
+  return {
+    id: anime.id,
+    title: anime.title,
+    synonyms: anime.synonyms || [],
+    coverImage: anime.coverImage,
+    source: anime.source,
+    season: anime.season,
+    seasonYear: anime.seasonYear,
+    averageScore: anime.averageScore,
+    popularity: anime.popularity,
+    popularityRank: popularRank || fallbackRank,
+    genres: anime.genres || [],
+    studios: anime.studios,
+    tags: (anime.tags || [])
+      .filter((tag) => !tag.isMediaSpoiler)
+      .sort((a, b) => b.rank - a.rank)
+      .slice(0, 5),
+  }
+}
+
 export async function fetchPopularCharacters(page = 1, perPage = 50) {
-  const cacheKey = `characters-p${page}-n${perPage}`
+  const cacheKey = `characters-v2-p${page}-n${perPage}`
 
   return cachedFetch(cacheKey, async () => {
     const query = `
@@ -112,6 +137,14 @@ export async function fetchPopularCharacters(page = 1, perPage = 50) {
               large
             }
             favourites
+            media(type: ANIME, sort: POPULARITY_DESC, page: 1, perPage: 1) {
+              nodes {
+                title {
+                  romaji
+                  english
+                }
+              }
+            }
           }
         }
       }
@@ -172,9 +205,13 @@ export async function fetchHigherOrLowerPool(mode = 'characters', totalPages = 4
         value: item.popularity,
       })
     } else {
+      const mainAnime = item.media?.nodes?.[0]
       uniqueMap.set(item.id, {
         id: item.id,
         name: item.name.full,
+        subtitle: mainAnime
+          ? mainAnime.title.english || mainAnime.title.romaji
+          : null,
         image: item.image.large,
         value: item.favourites,
       })
@@ -268,15 +305,14 @@ export async function fetchUserCharactersPool(userName) {
   return cachedFetch(cacheKey, async () => {
     const userAnimes = await fetchUserAnimeList(userName)
 
-    // Tomamos hasta los 50 animes más conocidos de su lista para sacar personajes variados en 1 sola petición
     const selectedIds = [...userAnimes]
       .sort((a, b) => b.value - a.value)
-      .slice(0, 50)
+      .slice(0, 35)
       .map((anime) => anime.id)
 
     const query = `
       query ($ids: [Int]) {
-        Page(page: 1, perPage: 50) {
+        Page(page: 1, perPage: 35) {
           media(id_in: $ids, type: ANIME) {
             id
             title {
@@ -326,6 +362,150 @@ export async function fetchUserCharactersPool(userName) {
     if (normalizedPool.length < 2) {
       throw new Error(
         'No se encontraron suficientes personajes en los animes de esta lista'
+      )
+    }
+
+    return normalizedPool
+  })
+}
+
+export async function fetchAniCardPage(page = 1, perPage = 50) {
+  const cacheKey = `anicard-v2-p${page}-n${perPage}`
+
+  return cachedFetch(cacheKey, async () => {
+    const query = `
+      query ($page: Int, $perPage: Int) {
+        Page(page: $page, perPage: $perPage) {
+          media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) {
+            id
+            title {
+              romaji
+              english
+            }
+            synonyms
+            coverImage {
+              large
+            }
+            source
+            season
+            seasonYear
+            averageScore
+            popularity
+            genres
+            rankings {
+              rank
+              type
+              allTime
+            }
+            studios(isMain: true) {
+              nodes {
+                name
+              }
+            }
+            tags {
+              name
+              rank
+              isMediaSpoiler
+            }
+          }
+        }
+      }
+    `
+
+    const data = await runGraphQLQuery(query, { page, perPage })
+    return data.Page.media.map((anime, index) =>
+      normalizeAniCardMedia(anime, (page - 1) * perPage + index + 1)
+    )
+  })
+}
+
+export async function fetchAniCardPool(totalPages = 4) {
+  const requests = []
+  for (let page = 1; page <= totalPages; page++) {
+    requests.push(fetchAniCardPage(page, 50))
+  }
+
+  const pages = await Promise.all(requests)
+  const rawList = pages.flat()
+
+  const uniqueMap = new Map()
+  rawList.forEach((anime, index) => {
+    if (!uniqueMap.has(anime.id)) {
+      uniqueMap.set(anime.id, {
+        ...anime,
+        popularityRank: anime.popularityRank || index + 1,
+      })
+    }
+  })
+
+  return Array.from(uniqueMap.values())
+}
+
+export async function fetchUserAniCardPool(userName) {
+  const cacheKey = `user-anicard-${userName.toLowerCase()}`
+
+  return cachedFetch(cacheKey, async () => {
+    const query = `
+      query ($userName: String) {
+        MediaListCollection(userName: $userName, type: ANIME) {
+          lists {
+            entries {
+              media {
+                id
+                isAdult
+                title {
+                  romaji
+                  english
+                }
+                synonyms
+                coverImage {
+                  large
+                }
+                source
+                season
+                seasonYear
+                averageScore
+                popularity
+                genres
+                rankings {
+                  rank
+                  type
+                  allTime
+                }
+                studios(isMain: true) {
+                  nodes {
+                    name
+                  }
+                }
+                tags {
+                  name
+                  rank
+                  isMediaSpoiler
+                }
+              }
+            }
+          }
+        }
+      }
+    `
+
+    const data = await runGraphQLQuery(query, { userName })
+    const lists = data.MediaListCollection?.lists || []
+
+    const uniqueMap = new Map()
+    for (const list of lists) {
+      for (const entry of list.entries) {
+        const media = entry.media
+        if (!media || media.isAdult || uniqueMap.has(media.id)) continue
+        uniqueMap.set(media.id, normalizeAniCardMedia(media, null))
+      }
+    }
+
+    const normalizedPool = Array.from(uniqueMap.values())
+
+    if (normalizedPool.length < 2) {
+      throw new Error(
+        'Esta cuenta necesita al menos 2 animes públicos en su lista para jugar a AniCard'
       )
     }
 
