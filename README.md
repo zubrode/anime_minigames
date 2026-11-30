@@ -14,6 +14,10 @@ An interactive web application of anime-themed minigames powered by the public *
 - **Anime Hangman (*Ahorcado Anime*):** Discover the hidden anime title or character name letter by letter before losing your 5 lives.
 - **Seiyuu Connection:** Leverage AniList's Japanese voice cast data to match characters sharing the same *seiyuu* (e.g., *"Which of these 4 characters shares a voice actor with Levi Ackerman?"*).
 - **Zoom Out:** Identify a character starting from a heavily zoomed-in or pixelated portrait that gradually clears up with each wrong guess.
+- **AniWordle (Loldle-style Comparator):** Guess an anime and compare its attributes against the secret series using color-coded indicators (🟩 exact match for studio, source, or genres; 🟨 partial genre match) and directional arrows (⬆️ / ⬇️ for release year, episode count, or average score).
+- **Synopsis Quiz:** Guess the anime from its official plot description with proper nouns censored as `[████]`, using either 4 multiple-choice options or a search bar.
+- **60s Time Attack — "Which Anime Is It?":** Fast-paced 60-second blitz where characters appear back-to-back with 4 anime options to build combo multipliers.
+- **Anime Chain:** Link anime titles or shared voice actors (*seiyuu*) in a continuous chain without repeating entries.
 - **Local Multiplayer & Shared Lists:** Connect up to two public AniList profiles simultaneously to compete locally or filter game pools using both users' shared/combined anime lists.
 - **AniList Public Profile Sync:** Connect any public AniList username (with avatar display) to filter game pools using that user's personal anime list instead of the global catalog.
 - **Zero-Backend Architecture:** Runs 100% client-side in the browser by querying the AniList GraphQL endpoint directly—no database or API keys required.
@@ -40,6 +44,10 @@ An interactive web application of anime-themed minigames powered by the public *
 - [ ] **Redacted Synopsis Quiz:** Guess the anime from its official plot description with proper nouns censored as `[████]`, using either 4 multiple-choice options or a search bar.
 - [ ] **60s Time Attack — "Which Anime Is It?":** Fast-paced 60-second blitz where characters appear back-to-back with 4 anime options to build combo multipliers.
 - [ ] **Anime Chain:** Link anime titles or shared voice actors (*seiyuu*) in a continuous chain without repeating entries.
+- [ ] **Performance Optimization:** Improve API caching, request batching, and overall page load responsiveness.
+- [ ] **Expanded Anime Database:** Broaden the available catalog pool beyond top rankings to include deeper seasonal and niche titles.
+- [ ] **UI/UX Redesign:** Polish visual hierarchy, responsive layouts, animations, and overall page styling.
+- [ ] **AniConnections:** 4x4 grid challenge where players group 16 characters into 4 hidden categories based on shared traits, roles, or franchises.
 
 ---
 

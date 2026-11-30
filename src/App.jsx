@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
 import VersusBar from './components/VersusBar'
 import AniCard from './games/AniCard'
+import AnimeChain from './games/AnimeChain'
+import AniWordle from './games/AniWordle'
 import Hangman from './games/Hangman'
 import HigherOrLower from './games/HigherOrLower'
 import SeiyuuConnection from './games/SeiyuuConnection'
+import Synopsis from './games/Synopsis'
+import TimeAttack from './games/TimeAttack'
 import ZoomOut from './games/ZoomOut'
 import {
   fetchMultiplayerSummary,
@@ -446,123 +450,218 @@ function App() {
               </p>
             </header>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              <div className="bg-slate-900 border border-slate-800 hover:border-indigo-500/60 rounded-2xl p-6 flex flex-col justify-between transition shadow-xl">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="bg-slate-900 border border-slate-800 hover:border-indigo-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center justify-between mb-3">
                     <span className="text-3xl">⚖️</span>
-                    <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                      1P / 2P · Listas
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                      1P / 2P
                     </span>
                   </div>
-                  <h2 className="text-2xl font-bold text-white mb-2">
+                  <h2 className="text-xl font-bold text-white mb-2">
                     Higher or Lower
                   </h2>
-                  <p className="text-slate-400 text-sm mb-6">
+                  <p className="text-slate-400 text-xs mb-5">
                     Compara personajes o animes y adivina cuál tiene más
-                    favoritos o popularidad en AniList. Incluye 3 dificultades.
+                    favoritos o popularidad en AniList.
                   </p>
                 </div>
                 <button
                   onClick={() => setActiveGame('higher-or-lower')}
-                  className="w-full py-3 rounded-xl font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
                 >
                   Jugar →
                 </button>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 hover:border-purple-500/60 rounded-2xl p-6 flex flex-col justify-between transition shadow-xl">
+              <div className="bg-slate-900 border border-slate-800 hover:border-purple-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center justify-between mb-3">
                     <span className="text-3xl">🃏</span>
-                    <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30">
-                      1P / 2P · Listas
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                      10 Pistas
                     </span>
                   </div>
-                  <h2 className="text-2xl font-bold text-white mb-2">
+                  <h2 className="text-xl font-bold text-white mb-2">
                     AniCard
                   </h2>
-                  <p className="text-slate-400 text-sm mb-6">
-                    Adivina el anime oculto en 10 intentos usando pistas
-                    progresivas: iniciales, fuente, estudio, etiquetas y
-                    portada.
+                  <p className="text-slate-400 text-xs mb-5">
+                    Adivina el anime oculto en 10 intentos con iniciales,
+                    estudio, puntuación, etiquetas y portada.
                   </p>
                 </div>
                 <button
                   onClick={() => setActiveGame('anicard')}
-                  className="w-full py-3 rounded-xl font-semibold bg-purple-600 hover:bg-purple-500 text-white transition cursor-pointer"
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-purple-600 hover:bg-purple-500 text-white transition cursor-pointer"
                 >
                   Jugar →
                 </button>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 hover:border-rose-500/60 rounded-2xl p-6 flex flex-col justify-between transition shadow-xl">
+              <div className="bg-slate-900 border border-slate-800 hover:border-rose-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center justify-between mb-3">
                     <span className="text-3xl">🪢</span>
-                    <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
-                      1P / 2P · 5 Vidas
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                      5 Vidas
                     </span>
                   </div>
-                  <h2 className="text-2xl font-bold text-white mb-2">
+                  <h2 className="text-xl font-bold text-white mb-2">
                     Ahorcado Anime
                   </h2>
-                  <p className="text-slate-400 text-sm mb-6">
+                  <p className="text-slate-400 text-xs mb-5">
                     Descubre letra a letra el nombre del personaje o anime
-                    oculto antes de quedarte sin tus 5 vidas.
+                    oculto antes de quedarte sin 5 vidas.
                   </p>
                 </div>
                 <button
                   onClick={() => setActiveGame('hangman')}
-                  className="w-full py-3 rounded-xl font-semibold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
                 >
                   Jugar →
                 </button>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 hover:border-sky-500/60 rounded-2xl p-6 flex flex-col justify-between transition shadow-xl">
+              <div className="bg-slate-900 border border-slate-800 hover:border-sky-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center justify-between mb-3">
                     <span className="text-3xl">🎙️</span>
-                    <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
-                      1P / 2P · 4 Opciones
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                      4 Opciones
                     </span>
                   </div>
-                  <h2 className="text-2xl font-bold text-white mb-2">
+                  <h2 className="text-xl font-bold text-white mb-2">
                     Seiyuu Connection
                   </h2>
-                  <p className="text-slate-400 text-sm mb-6">
-                    Te damos un personaje y debes adivinar cuál de las 4
-                    opciones comparte el mismo actor de voz japonés.
+                  <p className="text-slate-400 text-xs mb-5">
+                    Adivina cuál de los 4 personajes comparte el mismo actor de
+                    voz japonés.
                   </p>
                 </div>
                 <button
                   onClick={() => setActiveGame('seiyuu')}
-                  className="w-full py-3 rounded-xl font-semibold bg-sky-600 hover:bg-sky-500 text-white transition cursor-pointer"
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-sky-600 hover:bg-sky-500 text-white transition cursor-pointer"
                 >
                   Jugar →
                 </button>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 hover:border-teal-500/60 rounded-2xl p-6 flex flex-col justify-between transition shadow-xl">
+              <div className="bg-slate-900 border border-slate-800 hover:border-teal-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center justify-between mb-3">
                     <span className="text-3xl">🔍</span>
-                    <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30">
-                      ¡Nuevo! · 1P / 2P
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30">
+                      6 Intentos
                     </span>
                   </div>
-                  <h2 className="text-2xl font-bold text-white mb-2">
+                  <h2 className="text-xl font-bold text-white mb-2">
                     Zoom Out
                   </h2>
-                  <p className="text-slate-400 text-sm mb-6">
-                    Adivina el personaje a partir de una imagen muy ampliada y
-                    borrosa. Cada fallo aleja el zoom y mejora la nitidez.
+                  <p className="text-slate-400 text-xs mb-5">
+                    Reconoce al personaje a partir de una imagen ampliada y
+                    borrosa que se aclara con cada fallo.
                   </p>
                 </div>
                 <button
                   onClick={() => setActiveGame('zoom-out')}
-                  className="w-full py-3 rounded-xl font-semibold bg-teal-600 hover:bg-teal-500 text-white transition cursor-pointer"
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-teal-600 hover:bg-teal-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-amber-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-3xl">⚡</span>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      60s Blitz
+                    </span>
+                  </div>
+                  <h2 className="text-xl font-bold text-white mb-2">
+                    Time Attack
+                  </h2>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Contrarreloj de 60s con ratón, 1-4 o flechas para
+                    multiplicar tu combo hasta ×3.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('time-attack')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-cyan-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-3xl">📖</span>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                      5 Intentos
+                    </span>
+                  </div>
+                  <h2 className="text-xl font-bold text-white mb-2">
+                    Sinopsis
+                  </h2>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Adivina el anime con su descripción tapada al 80% y pista de
+                    palabra a elegir.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('synopsis')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-cyan-600 hover:bg-cyan-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-violet-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-3xl">🔗</span>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                      5 Enlaces
+                    </span>
+                  </div>
+                  <h2 className="text-xl font-bold text-white mb-2">
+                    Anime Chain
+                  </h2>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Enlaza 5 animes seguidos cumpliendo la categoría aleatoria
+                    sin cometer ni un fallo.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('anime-chain')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-violet-600 hover:bg-violet-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-3xl">🟩</span>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      ¡Nuevo! · 8 Intentos
+                    </span>
+                  </div>
+                  <h2 className="text-xl font-bold text-white mb-2">
+                    AniWordle
+                  </h2>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Compara estudio, fuente, géneros, año, episodios y nota con
+                    colores y flechas hasta acertar.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('aniwordle')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"
                 >
                   Jugar →
                 </button>
@@ -666,6 +765,90 @@ function App() {
               </p>
             </header>
             <ZoomOut
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+            />
+          </div>
+        )}
+
+        {activeGame === 'time-attack' && (
+          <div>
+            <header className="text-center mb-8">
+              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
+                Time Attack · 60s
+              </h1>
+              <p className="text-slate-400 text-sm">
+                Adivina el anime de cada personaje antes de que se acabe el tiempo
+              </p>
+            </header>
+            <TimeAttack
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+            />
+          </div>
+        )}
+
+        {activeGame === 'synopsis' && (
+          <div>
+            <header className="text-center mb-8">
+              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
+                Sinopsis
+              </h1>
+              <p className="text-slate-400 text-sm">
+                Descubre el anime oculto tras su descripción censurada
+              </p>
+            </header>
+            <Synopsis
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+            />
+          </div>
+        )}
+
+        {activeGame === 'anime-chain' && (
+          <div>
+            <header className="text-center mb-8">
+              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
+                Anime Chain
+              </h1>
+              <p className="text-slate-400 text-sm">
+                Enlaza 5 animes consecutivos según la categoría de cada eslabón
+              </p>
+            </header>
+            <AnimeChain
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+            />
+          </div>
+        )}
+
+        {activeGame === 'aniwordle' && (
+          <div>
+            <header className="text-center mb-8">
+              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
+                AniWordle
+              </h1>
+              <p className="text-slate-400 text-sm">
+                Adivina el anime secreto comparando sus atributos
+              </p>
+            </header>
+            <AniWordle
               key={playersKey}
               player1={player1}
               player2={player2}

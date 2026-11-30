@@ -125,6 +125,9 @@ function normalizeAniCardMedia(anime, fallbackRank = null, listStatus = null) {
     title: anime.title,
     synonyms: anime.synonyms || [],
     coverImage: anime.coverImage,
+    description: anime.description || '',
+    format: anime.format || null,
+    episodes: anime.episodes || null,
     source: anime.source,
     season: anime.season,
     seasonYear: anime.seasonYear,
@@ -481,7 +484,7 @@ export async function fetchMultiplayerCharactersPool(
 }
 
 export async function fetchAniCardPage(page = 1, perPage = 50) {
-  const cacheKey = `anicard-v2-p${page}-n${perPage}`
+  const cacheKey = `anicard-v4-p${page}-n${perPage}`
 
   return cachedFetch(cacheKey, async () => {
     const query = `
@@ -497,6 +500,9 @@ export async function fetchAniCardPage(page = 1, perPage = 50) {
             coverImage {
               large
             }
+            description(asHtml: false)
+            format
+            episodes
             source
             season
             seasonYear
@@ -553,7 +559,7 @@ export async function fetchAniCardPool(totalPages = 4) {
 }
 
 export async function fetchUserAniCardEntries(userName) {
-  const cacheKey = `user-anicard-v2-${userName.toLowerCase()}`
+  const cacheKey = `user-anicard-v4-${userName.toLowerCase()}`
 
   return cachedFetch(cacheKey, async () => {
     const query = `
@@ -573,6 +579,9 @@ export async function fetchUserAniCardEntries(userName) {
                 coverImage {
                   large
                 }
+                description(asHtml: false)
+                format
+                episodes
                 source
                 season
                 seasonYear
@@ -655,8 +664,8 @@ export async function fetchMultiplayerAniCardPool(
   if (combined.length < 2) {
     throw new Error(
       combineMode === 'common'
-        ? 'Tenéis menos de 2 animes en común para AniCard. Prueba a activar "Plan to Watch" o cambiar a "Cualquiera".'
-        : 'No hay al menos 2 animes entre ambas listas para jugar a AniCard.'
+        ? 'Tenéis menos de 2 animes en común. Prueba a activar "Plan to Watch" o cambiar a "Cualquiera".'
+        : 'No hay al menos 2 animes entre ambas listas.'
     )
   }
 
