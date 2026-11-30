@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   fetchHigherOrLowerPool,
+  fetchMultiplayerAnimePool,
+  fetchMultiplayerCharactersPool,
   fetchUserAnimeList,
   fetchUserCharactersPool,
 } from '../services/anilistApi'
 
 const HANGMAN_STATS_KEY = 'hangman_stats_by_key'
 const MAX_LIVES = 5
+const POINTS_PER_REMAINING_LIFE = 10
 
 const DEFAULT_STATS = {
   played: 0,
@@ -49,12 +52,37 @@ function pickRandomTarget(pool, excludeId = null) {
   return sourceList[index]
 }
 
-function loadHangmanPool(source, mode, anilistUser) {
-  if (source === 'user' && anilistUser) {
+function loadHangmanPool(
+  source,
+  mode,
+  player1,
+  player2,
+  combineMode,
+  includePlanning
+) {
+  if (source === 'multi' && player1 && player2) {
     return mode === 'characters'
-      ? fetchUserCharactersPool(anilistUser.name)
-      : fetchUserAnimeList(anilistUser.name)
+      ? fetchMultiplayerCharactersPool(
+          player1.name,
+          player2.name,
+          combineMode,
+          includePlanning
+        )
+      : fetchMultiplayerAnimePool(
+          player1.name,
+          player2.name,
+          combineMode,
+          includePlanning
+        )
   }
+
+  const singlePlayer = player1 || player2
+  if (source === 'user' && singlePlayer) {
+    return mode === 'characters'
+      ? fetchUserCharactersPool(singlePlayer.name, includePlanning)
+      : fetchUserAnimeList(singlePlayer.name, includePlanning)
+  }
+
   return fetchHigherOrLowerPool(mode, 4)
 }
 
@@ -65,7 +93,6 @@ function HangmanDrawing({ wrongCount }) {
       className="w-44 h-40 mx-auto"
       aria-label={`Dibujo del ahorcado (${wrongCount} de ${MAX_LIVES} fallos)`}
     >
-      {/* Base y horca */}
       <line
         x1="20"
         y1="165"
@@ -103,7 +130,6 @@ function HangmanDrawing({ wrongCount }) {
         strokeLinecap="round"
       />
 
-      {/* Fallo 1: Cabeza */}
       {wrongCount >= 1 && (
         <circle
           cx="135"
@@ -115,7 +141,6 @@ function HangmanDrawing({ wrongCount }) {
         />
       )}
 
-      {/* Fallo 2: Cuerpo */}
       {wrongCount >= 2 && (
         <line
           x1="135"
@@ -128,7 +153,6 @@ function HangmanDrawing({ wrongCount }) {
         />
       )}
 
-      {/* Fallo 3: Brazos */}
       {wrongCount >= 3 && (
         <>
           <line
@@ -152,7 +176,6 @@ function HangmanDrawing({ wrongCount }) {
         </>
       )}
 
-      {/* Fallo 4: Pierna izquierda */}
       {wrongCount >= 4 && (
         <line
           x1="135"
@@ -165,7 +188,6 @@ function HangmanDrawing({ wrongCount }) {
         />
       )}
 
-      {/* Fallo 5: Pierna derecha + ojos de derrota */}
       {wrongCount >= 5 && (
         <>
           <line
@@ -219,16 +241,21 @@ function HangmanDrawing({ wrongCount }) {
   )
 }
 
-function Hangman({ anilistUser }) {
-  const [source, setSource] = useState('global') // 'global' | 'user'
-  const [mode, setMode] = useState('characters') // 'characters' | 'animes'
+function Hangman({ player1, player2, combineMode, includePlanning, versus }) {
+  const isMultiplayerReady = Boolean(player1 && player2)
+  const singlePlayer = player1 || player2
+
+  const [source, setSource] = useState(() =>
+    isMultiplayerReady ? 'multi' : 'global'
+  )
+  const [mode, setMode] = useState('characters')
   const [pool, setPool] = useState([])
   const [targetItem, setTargetItem] = useState(null)
   const [guessedChars, setGuessedChars] = useState([])
   const [wrongGuesses, setWrongGuesses] = useState(0)
   const [imageHintUsed, setImageHintUsed] = useState(false)
   const [animeHintUsed, setAnimeHintUsed] = useState(false)
-  const [status, setStatus] = useState('playing') // 'playing' | 'won' | 'lost'
+  const [status, setStatus] = useState('playing')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [statsByKey, setStatsByKey] = useState(() => {
@@ -240,11 +267,19 @@ function Hangman({ anilistUser }) {
     }
   })
 
-  const statsKey =
-    source === 'user' && anilistUser
-      ? `user-${anilistUser.name.toLowerCase()}-${mode}`
-      : `global-${mode}`
+  let statsKey = `global-${mode}`
+  if (source === 'multi' && isMultiplayerReady) {
+    const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
+    statsKey = `multi-${pair}-${combineMode}-${mode}`
+  } else if (source === 'user' && singlePlayer) {
+    statsKey = `user-${singlePlayer.name.toLowerCase()}-${mode}`
+  }
+
   const stats = statsByKey[statsKey] || DEFAULT_STATS
+  const activePlayer =
+    versus?.currentTurn === 1 ? versus?.player1 : versus?.player2
+  const nextPlayer =
+    versus?.currentTurn === 1 ? versus?.player2 : versus?.player1
 
   const saveStats = useCallback(
     (updatedStats) => {
@@ -258,11 +293,24 @@ function Hangman({ anilistUser }) {
   useEffect(() => {
     let isCancelled = false
 
-    loadHangmanPool(source, mode, anilistUser)
+    loadHangmanPool(
+      source,
+      mode,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         if (isCancelled) return
         setPool(data)
         setTargetItem(pickRandomTarget(data))
+        setGuessedChars([])
+        setWrongGuesses(0)
+        setImageHintUsed(false)
+        setAnimeHintUsed(false)
+        setStatus('playing')
+        setError(null)
         setLoading(false)
       })
       .catch((err) => {
@@ -274,7 +322,7 @@ function Hangman({ anilistUser }) {
     return () => {
       isCancelled = true
     }
-  }, [source, mode, anilistUser])
+  }, [source, mode, player1, player2, combineMode, includePlanning])
 
   const handleGuessChar = useCallback(
     (rawChar) => {
@@ -296,29 +344,39 @@ function Hangman({ anilistUser }) {
           nextGuessed.includes(letter)
         )
         if (allFound) {
-          const nextStreak = stats.streak + 1
-          saveStats({
-            played: stats.played + 1,
-            won: stats.won + 1,
-            streak: nextStreak,
-            bestStreak: Math.max(stats.bestStreak, nextStreak),
-          })
+          if (versus?.enabled) {
+            const livesRemaining = MAX_LIVES - wrongGuesses
+            versus.onAwardPoints(
+              versus.currentTurn,
+              livesRemaining * POINTS_PER_REMAINING_LIFE
+            )
+          } else {
+            const nextStreak = stats.streak + 1
+            saveStats({
+              played: stats.played + 1,
+              won: stats.won + 1,
+              streak: nextStreak,
+              bestStreak: Math.max(stats.bestStreak, nextStreak),
+            })
+          }
           setStatus('won')
         }
       } else {
         const nextWrong = wrongGuesses + 1
         setWrongGuesses(nextWrong)
         if (nextWrong >= MAX_LIVES) {
-          saveStats({
-            ...stats,
-            played: stats.played + 1,
-            streak: 0,
-          })
+          if (!versus?.enabled) {
+            saveStats({
+              ...stats,
+              played: stats.played + 1,
+              streak: 0,
+            })
+          }
           setStatus('lost')
         }
       }
     },
-    [status, targetItem, guessedChars, wrongGuesses, stats, saveStats]
+    [status, targetItem, guessedChars, wrongGuesses, stats, saveStats, versus]
   )
 
   useEffect(() => {
@@ -341,10 +399,22 @@ function Hangman({ anilistUser }) {
     setLoading(true)
     setError(null)
 
-    loadHangmanPool(source, mode, anilistUser)
+    loadHangmanPool(
+      source,
+      mode,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         setPool(data)
         setTargetItem(pickRandomTarget(data))
+        setGuessedChars([])
+        setWrongGuesses(0)
+        setImageHintUsed(false)
+        setAnimeHintUsed(false)
+        setStatus('playing')
         setLoading(false)
       })
       .catch((err) => {
@@ -355,7 +425,8 @@ function Hangman({ anilistUser }) {
 
   function handleSelectSource(newSource) {
     if (newSource === source || loading) return
-    if (newSource === 'user' && !anilistUser) return
+    if (newSource === 'user' && !singlePlayer) return
+    if (newSource === 'multi' && !isMultiplayerReady) return
 
     setLoading(true)
     setError(null)
@@ -399,9 +470,10 @@ function Hangman({ anilistUser }) {
     const randomLetter =
       missingLetters[Math.floor(Math.random() * missingLetters.length)]
     const nextGuessed = [...guessedChars, randomLetter]
+    const nextWrong = wrongGuesses + 1
 
     setGuessedChars(nextGuessed)
-    setWrongGuesses((prev) => prev + 1)
+    setWrongGuesses(nextWrong)
 
     const allTargetLetters = [
       ...new Set(normalizedTarget.split('').filter((c) => isGuessableChar(c))),
@@ -411,13 +483,21 @@ function Hangman({ anilistUser }) {
     )
 
     if (allFound) {
-      const nextStreak = stats.streak + 1
-      saveStats({
-        played: stats.played + 1,
-        won: stats.won + 1,
-        streak: nextStreak,
-        bestStreak: Math.max(stats.bestStreak, nextStreak),
-      })
+      if (versus?.enabled) {
+        const livesRemaining = MAX_LIVES - nextWrong
+        versus.onAwardPoints(
+          versus.currentTurn,
+          livesRemaining * POINTS_PER_REMAINING_LIFE
+        )
+      } else {
+        const nextStreak = stats.streak + 1
+        saveStats({
+          played: stats.played + 1,
+          won: stats.won + 1,
+          streak: nextStreak,
+          bestStreak: Math.max(stats.bestStreak, nextStreak),
+        })
+      }
       setStatus('won')
     }
   }
@@ -455,9 +535,13 @@ function Hangman({ anilistUser }) {
     setImageHintUsed(false)
     setAnimeHintUsed(false)
     setStatus('playing')
+    if (versus?.enabled) {
+      versus.onNextTurn()
+    }
   }
 
   const livesLeft = MAX_LIVES - wrongGuesses
+  const earnedVersusPoints = livesLeft * POINTS_PER_REMAINING_LIFE
   const isGameOver = status !== 'playing'
 
   const normalizedTarget = targetItem ? normalizeText(targetItem.name) : ''
@@ -469,7 +553,6 @@ function Hangman({ anilistUser }) {
 
   return (
     <div className="space-y-6">
-      {/* Controles de Origen y Modo */}
       <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row gap-3 justify-between items-center">
         <div className="flex flex-wrap items-center justify-center gap-2">
           <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
@@ -488,14 +571,14 @@ function Hangman({ anilistUser }) {
           </button>
           <button
             onClick={() => handleSelectSource('user')}
-            disabled={loading || !anilistUser}
+            disabled={loading || !singlePlayer}
             title={
-              anilistUser
-                ? `Jugar con la lista de ${anilistUser.name}`
-                : 'Conecta tu usuario de AniList arriba primero'
+              singlePlayer
+                ? `Jugar con la lista de ${singlePlayer.name}`
+                : 'Conecta un usuario de AniList arriba primero'
             }
             className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
-              !anilistUser
+              !singlePlayer
                 ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
                 : source === 'user'
                   ? 'bg-emerald-600 text-white cursor-pointer'
@@ -503,10 +586,25 @@ function Hangman({ anilistUser }) {
             }`}
           >
             📋{' '}
-            {anilistUser
-              ? `Lista de @${anilistUser.name}`
+            {singlePlayer
+              ? `Lista de @${singlePlayer.name}`
               : 'Tu lista (conecta arriba)'}
           </button>
+
+          {isMultiplayerReady && (
+            <button
+              onClick={() => handleSelectSource('multi')}
+              disabled={loading}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                source === 'multi'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              👥 J1 + J2 ({combineMode === 'common' ? 'En común' : 'Cualquiera'}
+              )
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -554,7 +652,6 @@ function Hangman({ anilistUser }) {
         </div>
       ) : (
         <>
-          {/* Marcador de vidas y racha */}
           <div className="flex flex-wrap items-center justify-center gap-3">
             <div className="px-4 py-2 rounded-xl bg-slate-900 border border-rose-500/30 text-sm flex items-center gap-2">
               <span className="text-slate-300">Vidas:</span>
@@ -566,13 +663,15 @@ function Hangman({ anilistUser }) {
               <strong className="text-rose-400">({livesLeft}/5)</strong>
             </div>
 
-            <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-              🔥 Racha:{' '}
-              <strong className="text-amber-400">{stats.streak}</strong>{' '}
-              <span className="text-slate-500 text-xs">
-                (Máx: {stats.bestStreak})
-              </span>
-            </div>
+            {!versus?.enabled && (
+              <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
+                🔥 Racha:{' '}
+                <strong className="text-amber-400">{stats.streak}</strong>{' '}
+                <span className="text-slate-500 text-xs">
+                  (Máx: {stats.bestStreak})
+                </span>
+              </div>
+            )}
 
             <div className="px-4 py-2 rounded-xl bg-slate-900/60 border border-slate-800/80 text-xs text-slate-400">
               Catálogo: {pool.length}{' '}
@@ -580,9 +679,7 @@ function Hangman({ anilistUser }) {
             </div>
           </div>
 
-          {/* Zona central: Dibujo + Tarjeta de Imagen */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-            {/* Horca del Ahorcado */}
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col items-center justify-center">
               <HangmanDrawing wrongCount={wrongGuesses} />
               <p className="text-xs text-slate-400 mt-2">
@@ -599,7 +696,6 @@ function Hangman({ anilistUser }) {
                 )}
             </div>
 
-            {/* Tarjeta de Imagen (oculta / borrosa / revelada) */}
             <div
               className={`rounded-2xl border p-5 flex flex-col items-center justify-center transition-all ${
                 status === 'won'
@@ -634,7 +730,6 @@ function Hangman({ anilistUser }) {
             </div>
           </div>
 
-          {/* Palabra oculta por letras */}
           <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 flex flex-wrap justify-center gap-x-6 gap-y-4">
             {words.map((word, wordIdx) => (
               <div
@@ -675,10 +770,8 @@ function Hangman({ anilistUser }) {
             ))}
           </div>
 
-          {/* Pistas o Resultado Final */}
           {status === 'playing' ? (
             <>
-              {/* Botones de pistas tácticas */}
               <div className="flex flex-wrap justify-center gap-3">
                 <button
                   onClick={handleRevealLetterHint}
@@ -728,7 +821,6 @@ function Hangman({ anilistUser }) {
                 )}
               </div>
 
-              {/* Teclado en pantalla (A-Z y 0-9) */}
               <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-3 sm:p-4 space-y-2 max-w-2xl mx-auto">
                 {KEYBOARD_ROWS.map((row, rowIndex) => (
                   <div
@@ -778,10 +870,16 @@ function Hangman({ anilistUser }) {
                 }`}
               >
                 {status === 'won'
-                  ? `¡Salvado! Lo adivinaste con ${livesLeft} ${
-                      livesLeft === 1 ? 'vida restante' : 'vidas restantes'
-                    }`
-                  : '¡Oh no! Te quedaste sin vidas'}
+                  ? versus?.enabled
+                    ? `¡@${activePlayer?.name} acertó con ${livesLeft} ${
+                        livesLeft === 1 ? 'vida' : 'vidas'
+                      }! (+${earnedVersusPoints} pts)`
+                    : `¡Salvado! Lo adivinaste con ${livesLeft} ${
+                        livesLeft === 1 ? 'vida restante' : 'vidas restantes'
+                      }`
+                  : versus?.enabled
+                    ? `¡Oh no! 0 pts para @${activePlayer?.name}.`
+                    : '¡Oh no! Te quedaste sin vidas'}
               </p>
               <p className="text-sm text-slate-300">
                 La respuesta era{' '}
@@ -799,7 +897,9 @@ function Hangman({ anilistUser }) {
                 onClick={handleNewRound}
                 className="mt-4 px-6 py-2.5 rounded-xl font-semibold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
               >
-                Siguiente ronda →
+                {versus?.enabled
+                  ? `Siguiente ronda (Turno de @${nextPlayer?.name}) →`
+                  : 'Siguiente ronda →'}
               </button>
             </div>
           )}

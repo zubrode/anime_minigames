@@ -2,7 +2,6 @@ const ANILIST_ENDPOINT = 'https://graphql.anilist.co'
 const CACHE_TTL_MS = 30 * 60 * 1000 // 30 minutos
 const STORAGE_CACHE_PREFIX = 'anilist_cache_'
 
-// Guarda promesas en curso para evitar duplicados simultáneos (como React StrictMode)
 const inFlightRequests = new Map()
 
 function getStoredCache(key) {
@@ -96,7 +95,27 @@ async function runGraphQLQuery(query, variables = {}) {
   return result.data
 }
 
-function normalizeAniCardMedia(anime, fallbackRank = null) {
+function filterEntriesByPlanning(entries, includePlanning) {
+  if (includePlanning) return entries
+  return entries.filter((item) => item.listStatus !== 'PLANNING')
+}
+
+function combinePools(list1, list2, combineMode) {
+  if (combineMode === 'common') {
+    const ids2 = new Set(list2.map((item) => item.id))
+    return list1.filter((item) => ids2.has(item.id))
+  }
+
+  const unionMap = new Map()
+  for (const item of [...list1, ...list2]) {
+    if (!unionMap.has(item.id)) {
+      unionMap.set(item.id, item)
+    }
+  }
+  return Array.from(unionMap.values())
+}
+
+function normalizeAniCardMedia(anime, fallbackRank = null, listStatus = null) {
   const popularRank = anime.rankings?.find(
     (r) => r.type === 'POPULAR' && r.allTime
   )?.rank
@@ -114,6 +133,7 @@ function normalizeAniCardMedia(anime, fallbackRank = null) {
     popularityRank: popularRank || fallbackRank,
     genres: anime.genres || [],
     studios: anime.studios,
+    listStatus,
     tags: (anime.tags || [])
       .filter((tag) => !tag.isMediaSpoiler)
       .sort((a, b) => b.rank - a.rank)
@@ -242,8 +262,8 @@ export async function fetchUserProfile(userName) {
   })
 }
 
-export async function fetchUserAnimeList(userName) {
-  const cacheKey = `user-animes-${userName.toLowerCase()}`
+export async function fetchUserAnimeEntries(userName) {
+  const cacheKey = `user-animes-v2-${userName.toLowerCase()}`
 
   return cachedFetch(cacheKey, async () => {
     const query = `
@@ -251,6 +271,7 @@ export async function fetchUserAnimeList(userName) {
         MediaListCollection(userName: $userName, type: ANIME) {
           lists {
             entries {
+              status
               media {
                 id
                 isAdult
@@ -278,38 +299,38 @@ export async function fetchUserAnimeList(userName) {
         const media = entry.media
         if (!media || media.isAdult) continue
 
+        const existing = uniqueMap.get(media.id)
+        if (existing && existing.listStatus !== 'PLANNING') continue
+
         uniqueMap.set(media.id, {
           id: media.id,
           name: media.title.english || media.title.romaji,
           image: media.coverImage.large,
           value: media.popularity,
+          listStatus: entry.status,
         })
       }
     }
 
-    const normalizedPool = Array.from(uniqueMap.values())
-
-    if (normalizedPool.length < 2) {
-      throw new Error(
-        'Esta cuenta necesita al menos 2 animes públicos en su lista para poder jugar'
-      )
-    }
-
-    return normalizedPool
+    return Array.from(uniqueMap.values())
   })
 }
 
-export async function fetchUserCharactersPool(userName) {
-  const cacheKey = `user-characters-${userName.toLowerCase()}`
+export async function fetchUserAnimeList(userName, includePlanning = true) {
+  const entries = await fetchUserAnimeEntries(userName)
+  const filtered = filterEntriesByPlanning(entries, includePlanning)
 
+  if (filtered.length < 2) {
+    throw new Error(
+      'No hay al menos 2 animes disponibles en esta lista (prueba a activar "Plan to Watch")'
+    )
+  }
+
+  return filtered
+}
+
+async function fetchCharactersFromAnimeIds(animeIds, cacheKey) {
   return cachedFetch(cacheKey, async () => {
-    const userAnimes = await fetchUserAnimeList(userName)
-
-    const selectedIds = [...userAnimes]
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 35)
-      .map((anime) => anime.id)
-
     const query = `
       query ($ids: [Int]) {
         Page(page: 1, perPage: 35) {
@@ -336,7 +357,7 @@ export async function fetchUserCharactersPool(userName) {
       }
     `
 
-    const data = await runGraphQLQuery(query, { ids: selectedIds })
+    const data = await runGraphQLQuery(query, { ids: animeIds })
     const mediaList = data.Page?.media || []
 
     const uniqueMap = new Map()
@@ -361,12 +382,102 @@ export async function fetchUserCharactersPool(userName) {
 
     if (normalizedPool.length < 2) {
       throw new Error(
-        'No se encontraron suficientes personajes en los animes de esta lista'
+        'No se encontraron suficientes personajes en los animes seleccionados'
       )
     }
 
     return normalizedPool
   })
+}
+
+export async function fetchUserCharactersPool(
+  userName,
+  includePlanning = true
+) {
+  const userAnimes = await fetchUserAnimeList(userName, includePlanning)
+
+  const selectedIds = [...userAnimes]
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 35)
+    .map((anime) => anime.id)
+
+  const cacheKey = `user-chars-v2-${userName.toLowerCase()}-${includePlanning ? 'all' : 'watched'}`
+  return fetchCharactersFromAnimeIds(selectedIds, cacheKey)
+}
+
+export async function fetchMultiplayerSummary(
+  user1Name,
+  user2Name,
+  includePlanning = false
+) {
+  const [raw1, raw2] = await Promise.all([
+    fetchUserAnimeEntries(user1Name),
+    fetchUserAnimeEntries(user2Name),
+  ])
+
+  const list1 = filterEntriesByPlanning(raw1, includePlanning)
+  const list2 = filterEntriesByPlanning(raw2, includePlanning)
+  const commonList = combinePools(list1, list2, 'common')
+  const unionList = combinePools(list1, list2, 'any')
+
+  return {
+    user1Count: list1.length,
+    user2Count: list2.length,
+    commonCount: commonList.length,
+    unionCount: unionList.length,
+  }
+}
+
+export async function fetchMultiplayerAnimePool(
+  user1Name,
+  user2Name,
+  combineMode = 'common',
+  includePlanning = false
+) {
+  const [raw1, raw2] = await Promise.all([
+    fetchUserAnimeEntries(user1Name),
+    fetchUserAnimeEntries(user2Name),
+  ])
+
+  const list1 = filterEntriesByPlanning(raw1, includePlanning)
+  const list2 = filterEntriesByPlanning(raw2, includePlanning)
+  const combined = combinePools(list1, list2, combineMode)
+
+  if (combined.length < 2) {
+    throw new Error(
+      combineMode === 'common'
+        ? 'Tenéis menos de 2 animes en común. Prueba a activar "Plan to Watch" o cambiar a "Cualquiera".'
+        : 'No hay al menos 2 animes entre ambas listas.'
+    )
+  }
+
+  return combined
+}
+
+export async function fetchMultiplayerCharactersPool(
+  user1Name,
+  user2Name,
+  combineMode = 'common',
+  includePlanning = false
+) {
+  const combinedAnimes = await fetchMultiplayerAnimePool(
+    user1Name,
+    user2Name,
+    combineMode,
+    includePlanning
+  )
+
+  const selectedIds = [...combinedAnimes]
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 35)
+    .map((anime) => anime.id)
+
+  const sortedPair = [user1Name.toLowerCase(), user2Name.toLowerCase()]
+    .sort()
+    .join('-')
+  const cacheKey = `multi-chars-${sortedPair}-${combineMode}-${includePlanning ? 'all' : 'watched'}`
+
+  return fetchCharactersFromAnimeIds(selectedIds, cacheKey)
 }
 
 export async function fetchAniCardPage(page = 1, perPage = 50) {
@@ -441,8 +552,8 @@ export async function fetchAniCardPool(totalPages = 4) {
   return Array.from(uniqueMap.values())
 }
 
-export async function fetchUserAniCardPool(userName) {
-  const cacheKey = `user-anicard-${userName.toLowerCase()}`
+export async function fetchUserAniCardEntries(userName) {
+  const cacheKey = `user-anicard-v2-${userName.toLowerCase()}`
 
   return cachedFetch(cacheKey, async () => {
     const query = `
@@ -450,6 +561,7 @@ export async function fetchUserAniCardPool(userName) {
         MediaListCollection(userName: $userName, type: ANIME) {
           lists {
             entries {
+              status
               media {
                 id
                 isAdult
@@ -496,19 +608,273 @@ export async function fetchUserAniCardPool(userName) {
     for (const list of lists) {
       for (const entry of list.entries) {
         const media = entry.media
-        if (!media || media.isAdult || uniqueMap.has(media.id)) continue
-        uniqueMap.set(media.id, normalizeAniCardMedia(media, null))
+        if (!media || media.isAdult) continue
+
+        const existing = uniqueMap.get(media.id)
+        if (existing && existing.listStatus !== 'PLANNING') continue
+
+        uniqueMap.set(
+          media.id,
+          normalizeAniCardMedia(media, null, entry.status)
+        )
       }
     }
 
-    const normalizedPool = Array.from(uniqueMap.values())
-
-    if (normalizedPool.length < 2) {
-      throw new Error(
-        'Esta cuenta necesita al menos 2 animes públicos en su lista para jugar a AniCard'
-      )
-    }
-
-    return normalizedPool
+    return Array.from(uniqueMap.values())
   })
+}
+
+export async function fetchUserAniCardPool(userName, includePlanning = true) {
+  const entries = await fetchUserAniCardEntries(userName)
+  const filtered = filterEntriesByPlanning(entries, includePlanning)
+
+  if (filtered.length < 2) {
+    throw new Error(
+      'No hay al menos 2 animes disponibles en esta lista para jugar a AniCard'
+    )
+  }
+
+  return filtered
+}
+
+export async function fetchMultiplayerAniCardPool(
+  user1Name,
+  user2Name,
+  combineMode = 'common',
+  includePlanning = false
+) {
+  const [raw1, raw2] = await Promise.all([
+    fetchUserAniCardEntries(user1Name),
+    fetchUserAniCardEntries(user2Name),
+  ])
+
+  const list1 = filterEntriesByPlanning(raw1, includePlanning)
+  const list2 = filterEntriesByPlanning(raw2, includePlanning)
+  const combined = combinePools(list1, list2, combineMode)
+
+  if (combined.length < 2) {
+    throw new Error(
+      combineMode === 'common'
+        ? 'Tenéis menos de 2 animes en común para AniCard. Prueba a activar "Plan to Watch" o cambiar a "Cualquiera".'
+        : 'No hay al menos 2 animes entre ambas listas para jugar a AniCard.'
+    )
+  }
+
+  return combined
+}
+
+function buildSeiyuuDataset(mediaList) {
+  const charMap = new Map()
+
+  for (const media of mediaList) {
+    const animeTitle = media.title.english || media.title.romaji
+    const edges = media.characters?.edges || []
+
+    for (const edge of edges) {
+      const char = edge.node
+      const vas = edge.voiceActors || []
+      if (!char || !char.name?.full || vas.length === 0) continue
+
+      const mainVa = vas[0]
+      if (!mainVa || !mainVa.name?.full) continue
+
+      if (!charMap.has(char.id)) {
+        charMap.set(char.id, {
+          id: char.id,
+          name: char.name.full,
+          image: char.image.large,
+          animeTitle,
+          primaryVa: {
+            id: mainVa.id,
+            name: mainVa.name.full,
+            image: mainVa.image?.large || null,
+          },
+          vaIds: vas.map((v) => v.id),
+        })
+      } else {
+        const existing = charMap.get(char.id)
+        const merged = new Set([...existing.vaIds, ...vas.map((v) => v.id)])
+        existing.vaIds = Array.from(merged)
+      }
+    }
+  }
+
+  const characters = Array.from(charMap.values())
+
+  const vaGroups = new Map()
+  for (const char of characters) {
+    const vaId = char.primaryVa.id
+    if (!vaGroups.has(vaId)) {
+      vaGroups.set(vaId, [])
+    }
+    vaGroups.get(vaId).push(char)
+  }
+
+  const validPromptIds = []
+  for (const char of characters) {
+    const sameVaChars = vaGroups.get(char.primaryVa.id) || []
+    const hasPartner = sameVaChars.some(
+      (other) => other.id !== char.id && other.name !== char.name
+    )
+    if (!hasPartner) continue
+
+    const distractorsCount = characters.filter(
+      (other) =>
+        other.id !== char.id &&
+        !other.vaIds.some((id) => char.vaIds.includes(id))
+    ).length
+
+    if (distractorsCount >= 3) {
+      validPromptIds.push(char.id)
+    }
+  }
+
+  if (validPromptIds.length === 0) {
+    throw new Error(
+      'No hay suficientes coincidencias de actores de voz en esta lista (prueba con "Cualquiera" o "Global").'
+    )
+  }
+
+  return { characters, validPromptIds }
+}
+
+async function fetchSeiyuuGlobalPage(page = 1, perPage = 50) {
+  const cacheKey = `seiyuu-media-p${page}-n${perPage}`
+
+  return cachedFetch(cacheKey, async () => {
+    const query = `
+      query ($page: Int, $perPage: Int) {
+        Page(page: $page, perPage: $perPage) {
+          media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) {
+            id
+            title {
+              romaji
+              english
+            }
+            characters(sort: FAVOURITES_DESC, page: 1, perPage: 10) {
+              edges {
+                node {
+                  id
+                  name {
+                    full
+                  }
+                  image {
+                    large
+                  }
+                }
+                voiceActors(language: JAPANESE, sort: FAVOURITES_DESC) {
+                  id
+                  name {
+                    full
+                  }
+                  image {
+                    large
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    `
+
+    const data = await runGraphQLQuery(query, { page, perPage })
+    return data.Page.media
+  })
+}
+
+async function fetchSeiyuuFromAnimeIds(animeIds, cacheKey) {
+  const mediaList = await cachedFetch(cacheKey, async () => {
+    const query = `
+      query ($ids: [Int]) {
+        Page(page: 1, perPage: 35) {
+          media(id_in: $ids, type: ANIME) {
+            id
+            title {
+              romaji
+              english
+            }
+            characters(sort: FAVOURITES_DESC, page: 1, perPage: 10) {
+              edges {
+                node {
+                  id
+                  name {
+                    full
+                  }
+                  image {
+                    large
+                  }
+                }
+                voiceActors(language: JAPANESE, sort: FAVOURITES_DESC) {
+                  id
+                  name {
+                    full
+                  }
+                  image {
+                    large
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    `
+
+    const data = await runGraphQLQuery(query, { ids: animeIds })
+    return data.Page?.media || []
+  })
+
+  return buildSeiyuuDataset(mediaList)
+}
+
+export async function fetchSeiyuuGlobalDataset(totalPages = 2) {
+  const requests = []
+  for (let page = 1; page <= totalPages; page++) {
+    requests.push(fetchSeiyuuGlobalPage(page, 50))
+  }
+
+  const pages = await Promise.all(requests)
+  return buildSeiyuuDataset(pages.flat())
+}
+
+export async function fetchUserSeiyuuDataset(
+  userName,
+  includePlanning = true
+) {
+  const userAnimes = await fetchUserAnimeList(userName, includePlanning)
+
+  const selectedIds = [...userAnimes]
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 35)
+    .map((anime) => anime.id)
+
+  const cacheKey = `user-seiyuu-${userName.toLowerCase()}-${includePlanning ? 'all' : 'watched'}`
+  return fetchSeiyuuFromAnimeIds(selectedIds, cacheKey)
+}
+
+export async function fetchMultiplayerSeiyuuDataset(
+  user1Name,
+  user2Name,
+  combineMode = 'common',
+  includePlanning = false
+) {
+  const combinedAnimes = await fetchMultiplayerAnimePool(
+    user1Name,
+    user2Name,
+    combineMode,
+    includePlanning
+  )
+
+  const selectedIds = [...combinedAnimes]
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 35)
+    .map((anime) => anime.id)
+
+  const sortedPair = [user1Name.toLowerCase(), user2Name.toLowerCase()]
+    .sort()
+    .join('-')
+  const cacheKey = `multi-seiyuu-${sortedPair}-${combineMode}-${includePlanning ? 'all' : 'watched'}`
+
+  return fetchSeiyuuFromAnimeIds(selectedIds, cacheKey)
 }

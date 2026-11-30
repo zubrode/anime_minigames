@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import {
   fetchHigherOrLowerPool,
+  fetchMultiplayerAnimePool,
+  fetchMultiplayerCharactersPool,
   fetchUserAnimeList,
   fetchUserCharactersPool,
 } from '../services/anilistApi'
 
 const BEST_SCORES_KEY = 'higher_or_lower_best_scores'
+const VERSUS_POINTS_PER_HIT = 10
 
 const DIFFICULTIES = [
   { id: 'easy', label: 'Fácil (Top 50)', pages: 1 },
@@ -41,19 +44,56 @@ function getRandomItem(pool, excludeItem = null, usedIds = []) {
   return candidates[randomIndex]
 }
 
-function loadPoolForSettings(source, mode, pages, anilistUser) {
-  if (source === 'user' && anilistUser) {
+function loadPoolForSettings(
+  source,
+  mode,
+  pages,
+  player1,
+  player2,
+  combineMode,
+  includePlanning
+) {
+  if (source === 'multi' && player1 && player2) {
     return mode === 'characters'
-      ? fetchUserCharactersPool(anilistUser.name)
-      : fetchUserAnimeList(anilistUser.name)
+      ? fetchMultiplayerCharactersPool(
+          player1.name,
+          player2.name,
+          combineMode,
+          includePlanning
+        )
+      : fetchMultiplayerAnimePool(
+          player1.name,
+          player2.name,
+          combineMode,
+          includePlanning
+        )
   }
+
+  const singlePlayer = player1 || player2
+  if (source === 'user' && singlePlayer) {
+    return mode === 'characters'
+      ? fetchUserCharactersPool(singlePlayer.name, includePlanning)
+      : fetchUserAnimeList(singlePlayer.name, includePlanning)
+  }
+
   return fetchHigherOrLowerPool(mode, pages)
 }
 
-function HigherOrLower({ anilistUser }) {
-  const [source, setSource] = useState('global') // 'global' | 'user'
-  const [mode, setMode] = useState('characters') // 'characters' | 'animes'
-  const [difficulty, setDifficulty] = useState('normal') // 'easy' | 'normal' | 'hard'
+function HigherOrLower({
+  player1,
+  player2,
+  combineMode,
+  includePlanning,
+  versus,
+}) {
+  const isMultiplayerReady = Boolean(player1 && player2)
+  const singlePlayer = player1 || player2
+
+  const [source, setSource] = useState(() =>
+    isMultiplayerReady ? 'multi' : 'global'
+  )
+  const [mode, setMode] = useState('characters')
+  const [difficulty, setDifficulty] = useState('normal')
   const [itemsPool, setItemsPool] = useState([])
   const [leftItem, setLeftItem] = useState(null)
   const [rightItem, setRightItem] = useState(null)
@@ -68,21 +108,38 @@ function HigherOrLower({ anilistUser }) {
     }
   })
   const [isNewRecord, setIsNewRecord] = useState(false)
-  const [status, setStatus] = useState('playing') // 'playing' | 'correct' | 'gameover'
+  const [status, setStatus] = useState('playing')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
   const currentDifficulty = DIFFICULTIES.find((d) => d.id === difficulty)
-  const recordKey =
-    source === 'user' && anilistUser
-      ? `user-${anilistUser.name.toLowerCase()}-${mode}`
-      : `${mode}-${difficulty}`
+
+  let recordKey = `${mode}-${difficulty}`
+  if (source === 'multi' && isMultiplayerReady) {
+    const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
+    recordKey = `multi-${pair}-${combineMode}-${mode}-${includePlanning ? 'all' : 'watched'}`
+  } else if (source === 'user' && singlePlayer) {
+    recordKey = `user-${singlePlayer.name.toLowerCase()}-${mode}-${includePlanning ? 'all' : 'watched'}`
+  }
+
   const currentBestScore = bestScores[recordKey] || 0
+  const activePlayer =
+    versus?.currentTurn === 1 ? versus?.player1 : versus?.player2
+  const nextPlayer =
+    versus?.currentTurn === 1 ? versus?.player2 : versus?.player1
 
   useEffect(() => {
     let isCancelled = false
 
-    loadPoolForSettings(source, mode, currentDifficulty.pages, anilistUser)
+    loadPoolForSettings(
+      source,
+      mode,
+      currentDifficulty.pages,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         if (isCancelled) return
         const first = getRandomItem(data)
@@ -91,6 +148,10 @@ function HigherOrLower({ anilistUser }) {
         setLeftItem(first)
         setRightItem(second)
         setUsedIds([first.id, second.id])
+        setScore(0)
+        setIsNewRecord(false)
+        setStatus('playing')
+        setError(null)
         setLoading(false)
       })
       .catch((err) => {
@@ -102,13 +163,29 @@ function HigherOrLower({ anilistUser }) {
     return () => {
       isCancelled = true
     }
-  }, [source, mode, currentDifficulty.pages, anilistUser])
+  }, [
+    source,
+    mode,
+    currentDifficulty.pages,
+    player1,
+    player2,
+    combineMode,
+    includePlanning,
+  ])
 
   function handleRetry() {
     setLoading(true)
     setError(null)
 
-    loadPoolForSettings(source, mode, currentDifficulty.pages, anilistUser)
+    loadPoolForSettings(
+      source,
+      mode,
+      currentDifficulty.pages,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         const first = getRandomItem(data)
         const second = getRandomItem(data, first, [first.id])
@@ -116,6 +193,9 @@ function HigherOrLower({ anilistUser }) {
         setLeftItem(first)
         setRightItem(second)
         setUsedIds([first.id, second.id])
+        setScore(0)
+        setIsNewRecord(false)
+        setStatus('playing')
         setLoading(false)
       })
       .catch((err) => {
@@ -126,7 +206,8 @@ function HigherOrLower({ anilistUser }) {
 
   function handleSelectSource(newSource) {
     if (newSource === source || loading) return
-    if (newSource === 'user' && !anilistUser) return
+    if (newSource === 'user' && !singlePlayer) return
+    if (newSource === 'multi' && !isMultiplayerReady) return
 
     setLoading(true)
     setError(null)
@@ -165,13 +246,20 @@ function HigherOrLower({ anilistUser }) {
       (choice === 'higher' && isHigher) || (choice === 'lower' && !isHigher)
 
     if (isCorrect) {
-      const nextScore = score + 1
-      setScore(nextScore)
-      if (nextScore > currentBestScore) {
-        const updatedBestScores = { ...bestScores, [recordKey]: nextScore }
-        setBestScores(updatedBestScores)
-        setIsNewRecord(true)
-        localStorage.setItem(BEST_SCORES_KEY, JSON.stringify(updatedBestScores))
+      if (versus?.enabled) {
+        versus.onAwardPoints(versus.currentTurn, VERSUS_POINTS_PER_HIT)
+      } else {
+        const nextScore = score + 1
+        setScore(nextScore)
+        if (nextScore > currentBestScore) {
+          const updatedBestScores = { ...bestScores, [recordKey]: nextScore }
+          setBestScores(updatedBestScores)
+          setIsNewRecord(true)
+          localStorage.setItem(
+            BEST_SCORES_KEY,
+            JSON.stringify(updatedBestScores)
+          )
+        }
       }
       setStatus('correct')
     } else {
@@ -185,6 +273,9 @@ function HigherOrLower({ anilistUser }) {
     setRightItem(nextRight)
     setUsedIds((prev) => [...prev, nextRight.id])
     setStatus('playing')
+    if (versus?.enabled) {
+      versus.onNextTurn()
+    }
   }
 
   function handleRestart() {
@@ -196,6 +287,9 @@ function HigherOrLower({ anilistUser }) {
     setScore(0)
     setIsNewRecord(false)
     setStatus('playing')
+    if (versus?.enabled) {
+      versus.onNextTurn()
+    }
   }
 
   const statIcon = mode === 'animes' ? '👥' : '❤️'
@@ -210,10 +304,8 @@ function HigherOrLower({ anilistUser }) {
 
   return (
     <div>
-      {/* Panel de configuración del juego */}
       <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 mb-6 space-y-3">
         <div className="flex flex-col sm:flex-row gap-3 justify-between items-center">
-          {/* Selector de Origen */}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
               Origen:
@@ -229,16 +321,17 @@ function HigherOrLower({ anilistUser }) {
             >
               🌍 Global
             </button>
+
             <button
               onClick={() => handleSelectSource('user')}
-              disabled={loading || !anilistUser}
+              disabled={loading || !singlePlayer}
               title={
-                anilistUser
-                  ? `Jugar con la lista de ${anilistUser.name}`
-                  : 'Conecta tu usuario de AniList arriba primero'
+                singlePlayer
+                  ? `Jugar con la lista de ${singlePlayer.name}`
+                  : 'Conecta un usuario de AniList arriba primero'
               }
               className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
-                !anilistUser
+                !singlePlayer
                   ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
                   : source === 'user'
                     ? 'bg-emerald-600 text-white cursor-pointer'
@@ -246,13 +339,27 @@ function HigherOrLower({ anilistUser }) {
               }`}
             >
               📋{' '}
-              {anilistUser
-                ? `Lista de @${anilistUser.name}`
+              {singlePlayer
+                ? `Lista de @${singlePlayer.name}`
                 : 'Tu lista (conecta arriba)'}
             </button>
+
+            {isMultiplayerReady && (
+              <button
+                onClick={() => handleSelectSource('multi')}
+                disabled={loading}
+                className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                  source === 'multi'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                👥 J1 + J2 (
+                {combineMode === 'common' ? 'En común' : 'Cualquiera'})
+              </button>
+            )}
           </div>
 
-          {/* Selector de Modo */}
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
               Modo:
@@ -282,7 +389,6 @@ function HigherOrLower({ anilistUser }) {
           </div>
         </div>
 
-        {/* Selector de Dificultad (solo en Global) */}
         {source === 'global' ? (
           <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
             <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
@@ -305,31 +411,36 @@ function HigherOrLower({ anilistUser }) {
           </div>
         ) : (
           <div className="text-center text-xs text-slate-400 pt-3 border-t border-slate-800/80">
-            {mode === 'characters' ? (
+            {source === 'multi' ? (
               <>
-                Jugando con personajes de los animes de{' '}
+                Jugando con{' '}
                 <strong className="text-emerald-300">
-                  @{anilistUser?.name}
-                </strong>
+                  {combineMode === 'common'
+                    ? 'animes en común'
+                    : 'animes de cualquiera'}
+                </strong>{' '}
+                entre @{player1?.name} y @{player2?.name}
               </>
             ) : (
               <>
-                Jugando con los animes de la lista pública de{' '}
+                Jugando con la lista de{' '}
                 <strong className="text-emerald-300">
-                  @{anilistUser?.name}
+                  @{singlePlayer?.name}
                 </strong>
               </>
-            )}
+            )}{' '}
+            ·{' '}
+            {includePlanning
+              ? 'Incluyendo Plan to Watch'
+              : 'Sin Plan to Watch'}
           </div>
         )}
       </div>
 
-      {/* Estado de carga o error */}
       {loading ? (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-300">
-          {source === 'user'
-            ? `Cargando ${mode === 'characters' ? 'personajes de tu lista' : 'tus animes'} (@${anilistUser?.name})...`
-            : `Cargando ${mode === 'animes' ? 'animes' : 'personajes'} (${currentDifficulty.label})...`}
+          Cargando catálogo de{' '}
+          {mode === 'animes' ? 'animes' : 'personajes'}...
         </div>
       ) : error ? (
         <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-6 text-center text-red-300">
@@ -343,21 +454,24 @@ function HigherOrLower({ anilistUser }) {
         </div>
       ) : (
         <>
-          {/* Marcadores */}
           <div className="flex flex-wrap justify-center gap-3 mb-6">
-            <div className="px-5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm font-semibold">
-              Puntuación:{' '}
-              <span className="text-indigo-400 text-lg font-bold ml-1">
-                {score}
-              </span>
-            </div>
+            {!versus?.enabled && (
+              <>
+                <div className="px-5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm font-semibold">
+                  Puntuación:{' '}
+                  <span className="text-indigo-400 text-lg font-bold ml-1">
+                    {score}
+                  </span>
+                </div>
 
-            <div className="px-5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm font-semibold">
-              🏆 Mejor racha:{' '}
-              <span className="text-amber-400 text-lg font-bold ml-1">
-                {currentBestScore}
-              </span>
-            </div>
+                <div className="px-5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm font-semibold">
+                  🏆 Mejor racha:{' '}
+                  <span className="text-amber-400 text-lg font-bold ml-1">
+                    {currentBestScore}
+                  </span>
+                </div>
+              </>
+            )}
 
             <div className="px-4 py-2 rounded-xl bg-slate-900/60 border border-slate-800/80 text-xs text-slate-400 flex items-center">
               Catálogo: {itemsPool.length}{' '}
@@ -365,9 +479,7 @@ function HigherOrLower({ anilistUser }) {
             </div>
           </div>
 
-          {/* Tablero de los 2 elementos */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-            {/* Izquierda (valor conocido) */}
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col">
               <div className="h-80 sm:h-96 w-full bg-slate-800 overflow-hidden">
                 <img
@@ -395,7 +507,6 @@ function HigherOrLower({ anilistUser }) {
               </div>
             </div>
 
-            {/* Derecha (a adivinar) */}
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col">
               <div className="h-80 sm:h-96 w-full bg-slate-800 overflow-hidden">
                 <img
@@ -450,41 +561,50 @@ function HigherOrLower({ anilistUser }) {
             </div>
           </div>
 
-          {/* Resultado de la ronda */}
           {status === 'correct' && (
             <div className="mt-6 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-5 text-center">
               <p className="text-emerald-300 font-semibold mb-3">
-                ¡Correcto! Sumas 1 punto.
+                {versus?.enabled
+                  ? `¡Correcto! +${VERSUS_POINTS_PER_HIT} pts para @${activePlayer?.name}.`
+                  : '¡Correcto! Sumas 1 punto.'}
               </p>
               <button
                 onClick={handleNextRound}
                 className="px-6 py-2.5 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"
               >
-                Siguiente ronda →
+                {versus?.enabled
+                  ? `Siguiente ronda (Turno de @${nextPlayer?.name}) →`
+                  : 'Siguiente ronda →'}
               </button>
             </div>
           )}
 
           {status === 'gameover' && (
             <div className="mt-6 bg-rose-500/10 border border-rose-500/30 rounded-2xl p-5 text-center">
-              {isNewRecord && (
+              {!versus?.enabled && isNewRecord && (
                 <p className="text-amber-300 font-bold text-sm mb-2">
                   🎉 ¡Nuevo récord personal en esta categoría!
                 </p>
               )}
               <p className="text-rose-300 font-semibold mb-1">
-                ¡Fallaste! Fin de la partida.
+                {versus?.enabled
+                  ? `¡Fallaste! @${activePlayer?.name} no suma puntos.`
+                  : '¡Fallaste! Fin de la partida.'}
               </p>
-              <p className="text-slate-300 text-sm mb-4">
-                Tu puntuación final ha sido de{' '}
-                <strong className="text-white">{score}</strong>{' '}
-                {score === 1 ? 'punto' : 'puntos'}.
-              </p>
+              {!versus?.enabled && (
+                <p className="text-slate-300 text-sm mb-4">
+                  Tu puntuación final ha sido de{' '}
+                  <strong className="text-white">{score}</strong>{' '}
+                  {score === 1 ? 'punto' : 'puntos'}.
+                </p>
+              )}
               <button
                 onClick={handleRestart}
-                className="px-6 py-2.5 rounded-xl font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
+                className="mt-2 px-6 py-2.5 rounded-xl font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
               >
-                Jugar de nuevo
+                {versus?.enabled
+                  ? `Pasar turno a @${nextPlayer?.name} →`
+                  : 'Jugar de nuevo'}
               </button>
             </div>
           )}

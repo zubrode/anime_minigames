@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
-import { fetchAniCardPool, fetchUserAniCardPool } from '../services/anilistApi'
+import {
+  fetchAniCardPool,
+  fetchMultiplayerAniCardPool,
+  fetchUserAniCardPool,
+} from '../services/anilistApi'
 
 const ANICARD_STATS_KEY = 'anicard_stats_by_source'
 const MAX_ATTEMPTS = 10
@@ -109,7 +113,6 @@ function filterAnimeSuggestions(pool, searchQuery, guessedIds) {
 
   const available = pool.filter((anime) => !guessedIds.includes(anime.id))
 
-  // Con 1 sola letra, mostramos únicamente animes cuyo título empiece por esa letra
   if (q.length === 1) {
     return available
       .filter((anime) => {
@@ -150,10 +153,27 @@ function filterAnimeSuggestions(pool, searchQuery, guessedIds) {
   return [...exactPrefixMatches, ...wordOrPartialMatches].slice(0, 12)
 }
 
-function loadAniCardPool(source, anilistUser) {
-  if (source === 'user' && anilistUser) {
-    return fetchUserAniCardPool(anilistUser.name)
+function loadAniCardPool(
+  source,
+  player1,
+  player2,
+  combineMode,
+  includePlanning
+) {
+  if (source === 'multi' && player1 && player2) {
+    return fetchMultiplayerAniCardPool(
+      player1.name,
+      player2.name,
+      combineMode,
+      includePlanning
+    )
   }
+
+  const singlePlayer = player1 || player2
+  if (source === 'user' && singlePlayer) {
+    return fetchUserAniCardPool(singlePlayer.name, includePlanning)
+  }
+
   return fetchAniCardPool(4)
 }
 
@@ -189,14 +209,19 @@ function ClueBox({ number, label, unlocked, highlight = false, children }) {
   )
 }
 
-function AniCard({ anilistUser }) {
-  const [source, setSource] = useState('global') // 'global' | 'user'
+function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
+  const isMultiplayerReady = Boolean(player1 && player2)
+  const singlePlayer = player1 || player2
+
+  const [source, setSource] = useState(() =>
+    isMultiplayerReady ? 'multi' : 'global'
+  )
   const [pool, setPool] = useState([])
   const [secretAnime, setSecretAnime] = useState(null)
   const [revealedCount, setRevealedCount] = useState(1)
   const [attempts, setAttempts] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
-  const [status, setStatus] = useState('playing') // 'playing' | 'won' | 'lost'
+  const [status, setStatus] = useState('playing')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [statsByKey, setStatsByKey] = useState(() => {
@@ -208,20 +233,33 @@ function AniCard({ anilistUser }) {
     }
   })
 
-  const statsKey =
-    source === 'user' && anilistUser
-      ? `user-${anilistUser.name.toLowerCase()}`
-      : 'global'
+  let statsKey = 'global'
+  if (source === 'multi' && isMultiplayerReady) {
+    const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
+    statsKey = `multi-${pair}-${combineMode}`
+  } else if (source === 'user' && singlePlayer) {
+    statsKey = `user-${singlePlayer.name.toLowerCase()}`
+  }
+
   const stats = statsByKey[statsKey] || DEFAULT_STATS
+  const activePlayer =
+    versus?.currentTurn === 1 ? versus?.player1 : versus?.player2
+  const nextPlayer =
+    versus?.currentTurn === 1 ? versus?.player2 : versus?.player1
 
   useEffect(() => {
     let isCancelled = false
 
-    loadAniCardPool(source, anilistUser)
+    loadAniCardPool(source, player1, player2, combineMode, includePlanning)
       .then((data) => {
         if (isCancelled) return
         setPool(data)
         setSecretAnime(pickRandomAnime(data))
+        setRevealedCount(1)
+        setAttempts([])
+        setSearchQuery('')
+        setStatus('playing')
+        setError(null)
         setLoading(false)
       })
       .catch((err) => {
@@ -233,16 +271,20 @@ function AniCard({ anilistUser }) {
     return () => {
       isCancelled = true
     }
-  }, [source, anilistUser])
+  }, [source, player1, player2, combineMode, includePlanning])
 
   function handleRetry() {
     setLoading(true)
     setError(null)
 
-    loadAniCardPool(source, anilistUser)
+    loadAniCardPool(source, player1, player2, combineMode, includePlanning)
       .then((data) => {
         setPool(data)
         setSecretAnime(pickRandomAnime(data))
+        setRevealedCount(1)
+        setAttempts([])
+        setSearchQuery('')
+        setStatus('playing')
         setLoading(false)
       })
       .catch((err) => {
@@ -253,7 +295,8 @@ function AniCard({ anilistUser }) {
 
   function handleSelectSource(newSource) {
     if (newSource === source || loading) return
-    if (newSource === 'user' && !anilistUser) return
+    if (newSource === 'user' && !singlePlayer) return
+    if (newSource === 'multi' && !isMultiplayerReady) return
 
     setLoading(true)
     setError(null)
@@ -288,21 +331,27 @@ function AniCard({ anilistUser }) {
 
     if (isCorrect) {
       const earnedPoints = 110 - revealedCount * 10
-      const nextStreak = stats.streak + 1
-      saveStats({
-        played: stats.played + 1,
-        won: stats.won + 1,
-        streak: nextStreak,
-        bestStreak: Math.max(stats.bestStreak, nextStreak),
-        totalScore: stats.totalScore + earnedPoints,
-      })
+      if (versus?.enabled) {
+        versus.onAwardPoints(versus.currentTurn, earnedPoints)
+      } else {
+        const nextStreak = stats.streak + 1
+        saveStats({
+          played: stats.played + 1,
+          won: stats.won + 1,
+          streak: nextStreak,
+          bestStreak: Math.max(stats.bestStreak, nextStreak),
+          totalScore: stats.totalScore + earnedPoints,
+        })
+      }
       setStatus('won')
     } else if (newAttempts.length >= MAX_ATTEMPTS) {
-      saveStats({
-        ...stats,
-        played: stats.played + 1,
-        streak: 0,
-      })
+      if (!versus?.enabled) {
+        saveStats({
+          ...stats,
+          played: stats.played + 1,
+          streak: 0,
+        })
+      }
       setStatus('lost')
     } else {
       setRevealedCount((prev) => prev + 1)
@@ -325,11 +374,13 @@ function AniCard({ anilistUser }) {
     setSearchQuery('')
 
     if (newAttempts.length >= MAX_ATTEMPTS) {
-      saveStats({
-        ...stats,
-        played: stats.played + 1,
-        streak: 0,
-      })
+      if (!versus?.enabled) {
+        saveStats({
+          ...stats,
+          played: stats.played + 1,
+          streak: 0,
+        })
+      }
       setStatus('lost')
     } else {
       setRevealedCount((prev) => prev + 1)
@@ -342,6 +393,9 @@ function AniCard({ anilistUser }) {
     setAttempts([])
     setSearchQuery('')
     setStatus('playing')
+    if (versus?.enabled) {
+      versus.onNextTurn()
+    }
   }
 
   const isGameOver = status !== 'playing'
@@ -352,7 +406,6 @@ function AniCard({ anilistUser }) {
 
   return (
     <div className="space-y-6">
-      {/* Selector de Origen (Global o Tu lista) */}
       <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-center gap-3">
         <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
           Origen:
@@ -368,16 +421,17 @@ function AniCard({ anilistUser }) {
         >
           🌍 Global (Top 200)
         </button>
+
         <button
           onClick={() => handleSelectSource('user')}
-          disabled={loading || !anilistUser}
+          disabled={loading || !singlePlayer}
           title={
-            anilistUser
-              ? `Jugar con la lista de ${anilistUser.name}`
-              : 'Conecta tu usuario de AniList arriba primero'
+            singlePlayer
+              ? `Jugar con la lista de ${singlePlayer.name}`
+              : 'Conecta un usuario de AniList arriba primero'
           }
           className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
-            !anilistUser
+            !singlePlayer
               ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
               : source === 'user'
                 ? 'bg-emerald-600 text-white cursor-pointer'
@@ -385,17 +439,29 @@ function AniCard({ anilistUser }) {
           }`}
         >
           📋{' '}
-          {anilistUser
-            ? `Lista de @${anilistUser.name}`
+          {singlePlayer
+            ? `Lista de @${singlePlayer.name}`
             : 'Tu lista (conecta arriba)'}
         </button>
+
+        {isMultiplayerReady && (
+          <button
+            onClick={() => handleSelectSource('multi')}
+            disabled={loading}
+            className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+              source === 'multi'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            👥 J1 + J2 ({combineMode === 'common' ? 'En común' : 'Cualquiera'})
+          </button>
+        )}
       </div>
 
       {loading ? (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-300">
-          {source === 'user'
-            ? `Cargando los animes de @${anilistUser?.name} para AniCard...`
-            : 'Cargando Top 200 animes para AniCard...'}
+          Cargando catálogo para AniCard...
         </div>
       ) : error ? (
         <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-6 text-center text-red-300">
@@ -409,7 +475,6 @@ function AniCard({ anilistUser }) {
         </div>
       ) : (
         <>
-          {/* Cabecera de puntuación y estado de la ronda */}
           <div className="flex flex-wrap items-center justify-center gap-3">
             <div className="px-4 py-2 rounded-xl bg-slate-900 border border-purple-500/30 text-sm">
               Pista{' '}
@@ -422,17 +487,23 @@ function AniCard({ anilistUser }) {
               Valor actual:{' '}
               <strong className="text-lime-400">{potentialPoints} pts</strong>
             </div>
-            <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-              🔥 Racha:{' '}
-              <strong className="text-amber-400">{stats.streak}</strong>{' '}
-              <span className="text-slate-500 text-xs">
-                (Máx: {stats.bestStreak})
-              </span>
-            </div>
-            <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-              ⭐ Total:{' '}
-              <strong className="text-indigo-300">{stats.totalScore}</strong>
-            </div>
+            {!versus?.enabled && (
+              <>
+                <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
+                  🔥 Racha:{' '}
+                  <strong className="text-amber-400">{stats.streak}</strong>{' '}
+                  <span className="text-slate-500 text-xs">
+                    (Máx: {stats.bestStreak})
+                  </span>
+                </div>
+                <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
+                  ⭐ Total:{' '}
+                  <strong className="text-indigo-300">
+                    {stats.totalScore}
+                  </strong>
+                </div>
+              </>
+            )}
             <div className="px-4 py-2 rounded-xl bg-slate-900/60 border border-slate-800/80 text-xs text-slate-400">
               Catálogo: {pool.length} animes
             </div>
@@ -454,7 +525,6 @@ function AniCard({ anilistUser }) {
 
             return (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-                {/* Pista 10: Tarjeta de Portada (Izquierda en escritorio) */}
                 <div
                   className={`lg:col-span-4 rounded-2xl border p-4 flex flex-col items-center justify-between transition-all ${
                     status === 'won'
@@ -519,9 +589,7 @@ function AniCard({ anilistUser }) {
                   </div>
                 </div>
 
-                {/* Pistas 1 a 9 (Derecha en escritorio) */}
                 <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {/* 1. Empieza por */}
                   <ClueBox
                     number={1}
                     label="Empieza por"
@@ -545,7 +613,6 @@ function AniCard({ anilistUser }) {
                     </div>
                   </ClueBox>
 
-                  {/* 2. Fuente */}
                   <ClueBox
                     number={2}
                     label="Fuente"
@@ -556,7 +623,6 @@ function AniCard({ anilistUser }) {
                     </p>
                   </ClueBox>
 
-                  {/* 3. Estudio */}
                   <ClueBox
                     number={3}
                     label="Estudio"
@@ -567,7 +633,6 @@ function AniCard({ anilistUser }) {
                     </p>
                   </ClueBox>
 
-                  {/* 4. Puntuación en AniList */}
                   <ClueBox
                     number={4}
                     label="Puntuación AniList"
@@ -580,7 +645,6 @@ function AniCard({ anilistUser }) {
                     </p>
                   </ClueBox>
 
-                  {/* 5. Popularidad en AniList */}
                   <ClueBox
                     number={5}
                     label="Popularidad AniList"
@@ -604,7 +668,6 @@ function AniCard({ anilistUser }) {
                     )}
                   </ClueBox>
 
-                  {/* 6. Temporada */}
                   <ClueBox
                     number={6}
                     label="Temporada"
@@ -615,7 +678,6 @@ function AniCard({ anilistUser }) {
                     </p>
                   </ClueBox>
 
-                  {/* 7. Etiqueta 3 */}
                   <ClueBox
                     number={7}
                     label="Etiqueta 3"
@@ -627,7 +689,6 @@ function AniCard({ anilistUser }) {
                     </p>
                   </ClueBox>
 
-                  {/* 8. Etiqueta 2 */}
                   <ClueBox
                     number={8}
                     label="Etiqueta 2"
@@ -639,7 +700,6 @@ function AniCard({ anilistUser }) {
                     </p>
                   </ClueBox>
 
-                  {/* 9. Etiqueta Principal */}
                   <ClueBox
                     number={9}
                     label="Etiqueta Principal"
@@ -655,7 +715,6 @@ function AniCard({ anilistUser }) {
             )
           })()}
 
-          {/* 10 bolitas de intentos */}
           <div className="flex flex-col items-center gap-2">
             <div className="flex gap-2">
               {Array.from({ length: MAX_ATTEMPTS }).map((_, index) => {
@@ -689,7 +748,6 @@ function AniCard({ anilistUser }) {
             )}
           </div>
 
-          {/* Buscador de anime o Resultado final */}
           {status === 'playing' ? (
             <div className="max-w-xl mx-auto relative">
               <div className="flex gap-2">
@@ -704,9 +762,11 @@ function AniCard({ anilistUser }) {
                     }
                   }}
                   placeholder={
-                    source === 'user'
-                      ? `Busca un anime de la lista de @${anilistUser?.name}...`
-                      : 'Escribe el nombre de un anime (Top 200)...'
+                    source === 'multi'
+                      ? `Busca entre los animes de @${player1?.name} y @${player2?.name}...`
+                      : source === 'user'
+                        ? `Busca un anime de la lista de @${singlePlayer?.name}...`
+                        : 'Escribe el nombre de un anime (Top 200)...'
                   }
                   className="flex-1 px-4 py-3 rounded-xl bg-slate-900 border border-purple-500/40 text-white placeholder-slate-500 focus:outline-none focus:border-purple-400"
                 />
@@ -719,7 +779,6 @@ function AniCard({ anilistUser }) {
                 </button>
               </div>
 
-              {/* Lista desplegable de autocompletado */}
               {hasQuery && (
                 <div className="mt-2 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-72 overflow-y-auto">
                   {suggestions.length > 0 ? (
@@ -743,7 +802,8 @@ function AniCard({ anilistUser }) {
                     ))
                   ) : (
                     <p className="px-4 py-3 text-xs text-slate-400">
-                      No se encontraron animes con &ldquo;{searchQuery}&rdquo; en este catálogo.
+                      No se encontraron animes con &ldquo;{searchQuery}&rdquo; en
+                      este catálogo.
                     </p>
                   )}
                 </div>
@@ -763,10 +823,16 @@ function AniCard({ anilistUser }) {
                 }`}
               >
                 {status === 'won'
-                  ? `¡Acertaste en ${attempts.length} ${
-                      attempts.length === 1 ? 'intento' : 'intentos'
-                    }! (+${potentialPoints} pts)`
-                  : '¡Se acabaron las 10 pistas!'}
+                  ? versus?.enabled
+                    ? `¡@${activePlayer?.name} acertó en ${attempts.length} ${
+                        attempts.length === 1 ? 'intento' : 'intentos'
+                      }! (+${potentialPoints} pts)`
+                    : `¡Acertaste en ${attempts.length} ${
+                        attempts.length === 1 ? 'intento' : 'intentos'
+                      }! (+${potentialPoints} pts)`
+                  : versus?.enabled
+                    ? `¡Se acabaron las 10 pistas! 0 pts para @${activePlayer?.name}.`
+                    : '¡Se acabaron las 10 pistas!'}
               </p>
               <p className="text-sm text-slate-300 mb-4">
                 El anime era{' '}
@@ -778,7 +844,9 @@ function AniCard({ anilistUser }) {
                 onClick={handleNewRound}
                 className="px-6 py-2.5 rounded-xl font-semibold bg-purple-600 hover:bg-purple-500 text-white transition cursor-pointer"
               >
-                Siguiente anime →
+                {versus?.enabled
+                  ? `Siguiente ronda (Turno de @${nextPlayer?.name}) →`
+                  : 'Siguiente anime →'}
               </button>
             </div>
           )}

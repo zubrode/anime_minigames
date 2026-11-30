@@ -1,56 +1,267 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import VersusBar from './components/VersusBar'
 import AniCard from './games/AniCard'
 import Hangman from './games/Hangman'
 import HigherOrLower from './games/HigherOrLower'
-import { fetchUserProfile } from './services/anilistApi'
+import SeiyuuConnection from './games/SeiyuuConnection'
+import ZoomOut from './games/ZoomOut'
+import {
+  fetchMultiplayerSummary,
+  fetchUserProfile,
+} from './services/anilistApi'
 
-const USER_STORAGE_KEY = 'anilist_user'
+const PLAYER1_STORAGE_KEY = 'anilist_user'
+const PLAYER2_STORAGE_KEY = 'anilist_player2'
+const INCLUDE_PLANNING_KEY = 'anilist_include_planning'
+const COMBINE_MODE_KEY = 'anilist_combine_mode'
+const PLAY_STYLE_KEY = 'anilist_play_style'
 
-function App() {
-  const [activeGame, setActiveGame] = useState(null) // null | 'higher-or-lower' | 'anicard' | 'hangman'
-  const [anilistUser, setAnilistUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem(USER_STORAGE_KEY)
-      return saved ? JSON.parse(saved) : null
-    } catch {
-      return null
-    }
-  })
-  const [usernameInput, setUsernameInput] = useState('')
-  const [userLoading, setUserLoading] = useState(false)
-  const [userError, setUserError] = useState(null)
+function readStoredJson(key, fallback) {
+  try {
+    const saved = localStorage.getItem(key)
+    return saved !== null ? JSON.parse(saved) : fallback
+  } catch {
+    return fallback
+  }
+}
 
-  async function handleConnectUser(event) {
+function PlayerSlot({
+  badge,
+  badgeColorClass,
+  player,
+  otherPlayer,
+  onConnect,
+  onDisconnect,
+}) {
+  const [input, setInput] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  async function handleSubmit(event) {
     event.preventDefault()
-    const trimmedName = usernameInput.trim()
-    if (!trimmedName) return
+    const trimmed = input.trim()
+    if (!trimmed) return
 
-    setUserLoading(true)
-    setUserError(null)
+    if (otherPlayer && trimmed.toLowerCase() === otherPlayer.name.toLowerCase()) {
+      setError('Elige un usuario distinto al del otro jugador')
+      return
+    }
+
+    setLoading(true)
+    setError(null)
 
     try {
-      const profile = await fetchUserProfile(trimmedName)
-      setAnilistUser(profile)
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile))
-      setUsernameInput('')
+      const profile = await fetchUserProfile(trimmed)
+      onConnect(profile)
+      setInput('')
     } catch (err) {
-      setUserError(err.message || 'No se pudo conectar con ese usuario')
+      setError(err.message || 'No se pudo conectar con ese usuario')
     } finally {
-      setUserLoading(false)
+      setLoading(false)
     }
   }
 
-  function handleDisconnectUser() {
-    setAnilistUser(null)
-    setUserError(null)
-    localStorage.removeItem(USER_STORAGE_KEY)
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center gap-2">
+        <span
+          className={`px-2 py-0.5 rounded-md text-[11px] font-bold uppercase ${badgeColorClass}`}
+        >
+          {badge}
+        </span>
+
+        {player ? (
+          <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-700/80 rounded-xl px-2.5 py-1">
+            <img
+              src={player.avatar.medium}
+              alt={player.name}
+              className="w-6 h-6 rounded-full object-cover"
+            />
+            <span className="text-xs font-semibold text-slate-200">
+              @{player.name}
+            </span>
+            <button
+              onClick={() => {
+                setError(null)
+                onDisconnect()
+              }}
+              title={`Desconectar ${badge}`}
+              className="text-slate-400 hover:text-rose-400 text-xs font-bold px-1 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={`Usuario ${badge}...`}
+              disabled={loading}
+              className="w-36 sm:w-40 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+            />
+            <button
+              type="submit"
+              disabled={loading || !input.trim()}
+              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:cursor-not-allowed text-white transition cursor-pointer"
+            >
+              {loading ? '...' : 'Conectar'}
+            </button>
+          </form>
+        )}
+      </div>
+
+      {error && <p className="text-[11px] text-rose-400 mt-1">{error}</p>}
+    </div>
+  )
+}
+
+function App() {
+  const [activeGame, setActiveGame] = useState(null)
+  const [player1, setPlayer1] = useState(() =>
+    readStoredJson(PLAYER1_STORAGE_KEY, null)
+  )
+  const [player2, setPlayer2] = useState(() =>
+    readStoredJson(PLAYER2_STORAGE_KEY, null)
+  )
+  const [includePlanning, setIncludePlanning] = useState(() =>
+    readStoredJson(INCLUDE_PLANNING_KEY, false)
+  )
+  const [combineMode, setCombineMode] = useState(() =>
+    readStoredJson(COMBINE_MODE_KEY, 'common')
+  )
+  const [playStyle, setPlayStyle] = useState(() =>
+    readStoredJson(PLAY_STYLE_KEY, 'versus')
+  )
+  const [currentTurn, setCurrentTurn] = useState(1)
+  const [versusScores, setVersusScores] = useState({ 1: 0, 2: 0 })
+  const [summary, setSummary] = useState(null)
+  const [summaryError, setSummaryError] = useState(null)
+
+  useEffect(() => {
+    if (!player1 || !player2) return
+
+    let isCancelled = false
+
+    fetchMultiplayerSummary(player1.name, player2.name, includePlanning)
+      .then((data) => {
+        if (isCancelled) return
+        setSummary(data)
+        setSummaryError(null)
+      })
+      .catch((err) => {
+        if (isCancelled) return
+        setSummaryError(
+          err.message || 'No se pudieron cruzar las listas de ambos jugadores'
+        )
+      })
+
+    return () => {
+      isCancelled = true
+    }
+  }, [player1, player2, includePlanning])
+
+  function handleConnectPlayer1(profile) {
+    setPlayer1(profile)
+    setVersusScores({ 1: 0, 2: 0 })
+    setCurrentTurn(1)
+    localStorage.setItem(PLAYER1_STORAGE_KEY, JSON.stringify(profile))
+    if (player2) {
+      setSummary(null)
+      setSummaryError(null)
+    }
+  }
+
+  function handleDisconnectPlayer1() {
+    setPlayer1(null)
+    setSummary(null)
+    setSummaryError(null)
+    setVersusScores({ 1: 0, 2: 0 })
+    setCurrentTurn(1)
+    localStorage.removeItem(PLAYER1_STORAGE_KEY)
+  }
+
+  function handleConnectPlayer2(profile) {
+    setPlayer2(profile)
+    setVersusScores({ 1: 0, 2: 0 })
+    setCurrentTurn(1)
+    localStorage.setItem(PLAYER2_STORAGE_KEY, JSON.stringify(profile))
+    if (player1) {
+      setSummary(null)
+      setSummaryError(null)
+    }
+  }
+
+  function handleDisconnectPlayer2() {
+    setPlayer2(null)
+    setSummary(null)
+    setSummaryError(null)
+    setVersusScores({ 1: 0, 2: 0 })
+    setCurrentTurn(1)
+    localStorage.removeItem(PLAYER2_STORAGE_KEY)
+  }
+
+  function handleTogglePlanning() {
+    const nextValue = !includePlanning
+    setIncludePlanning(nextValue)
+    localStorage.setItem(INCLUDE_PLANNING_KEY, JSON.stringify(nextValue))
+    if (player1 && player2) {
+      setSummary(null)
+      setSummaryError(null)
+    }
+  }
+
+  function handleSelectCombineMode(nextMode) {
+    setCombineMode(nextMode)
+    localStorage.setItem(COMBINE_MODE_KEY, JSON.stringify(nextMode))
+  }
+
+  function handleSelectPlayStyle(nextStyle) {
+    setPlayStyle(nextStyle)
+    localStorage.setItem(PLAY_STYLE_KEY, JSON.stringify(nextStyle))
+  }
+
+  function handleAwardVersusPoints(playerNum, points) {
+    setVersusScores((prev) => ({
+      ...prev,
+      [playerNum]: prev[playerNum] + points,
+    }))
+  }
+
+  function handleNextTurn() {
+    setCurrentTurn((prev) => (prev === 1 ? 2 : 1))
+  }
+
+  function handleResetVersus() {
+    setVersusScores({ 1: 0, 2: 0 })
+    setCurrentTurn(1)
+  }
+
+  const isMultiplayerReady = Boolean(player1 && player2)
+  const isVersusEnabled = isMultiplayerReady && playStyle === 'versus'
+  const activeCombinedCount = summary
+    ? combineMode === 'common'
+      ? summary.commonCount
+      : summary.unionCount
+    : null
+
+  const playersKey = `${player1 ? player1.name : 'none'}-${player2 ? player2.name : 'none'}`
+
+  const versusConfig = {
+    enabled: isVersusEnabled,
+    currentTurn,
+    player1,
+    player2,
+    scores: versusScores,
+    onAwardPoints: handleAwardVersusPoints,
+    onNextTurn: handleNextTurn,
   }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 md:p-10">
       <div className="max-w-5xl mx-auto">
-        {/* Barra superior de navegación y usuario AniList */}
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3 sm:px-5 mb-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3 sm:px-5 mb-4 flex flex-col lg:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setActiveGame(null)}
@@ -69,55 +280,156 @@ function App() {
             )}
           </div>
 
-          {anilistUser ? (
-            <div className="flex items-center gap-3">
-              <img
-                src={anilistUser.avatar.medium}
-                alt={anilistUser.name}
-                className="w-8 h-8 rounded-full object-cover border border-indigo-500/50"
-              />
-              <span className="text-sm text-slate-200">
-                Conectado como{' '}
-                <strong className="text-indigo-300">@{anilistUser.name}</strong>
-              </span>
-              <button
-                onClick={handleDisconnectUser}
-                className="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
-              >
-                Salir
-              </button>
-            </div>
-          ) : (
-            <form
-              onSubmit={handleConnectUser}
-              className="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto"
-            >
-              <input
-                type="text"
-                value={usernameInput}
-                onChange={(e) => setUsernameInput(e.target.value)}
-                placeholder="Tu usuario de AniList..."
-                disabled={userLoading}
-                className="w-full sm:w-52 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-              />
-              <button
-                type="submit"
-                disabled={userLoading || !usernameInput.trim()}
-                className="w-full sm:w-auto px-4 py-1.5 rounded-lg text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:cursor-not-allowed text-white transition cursor-pointer"
-              >
-                {userLoading ? 'Buscando...' : 'Conectar'}
-              </button>
-            </form>
-          )}
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <PlayerSlot
+              badge="J1"
+              badgeColorClass="bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+              player={player1}
+              otherPlayer={player2}
+              onConnect={handleConnectPlayer1}
+              onDisconnect={handleDisconnectPlayer1}
+            />
+
+            <PlayerSlot
+              badge="J2"
+              badgeColorClass="bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30"
+              player={player2}
+              otherPlayer={player1}
+              onConnect={handleConnectPlayer2}
+              onDisconnect={handleDisconnectPlayer2}
+            />
+          </div>
         </div>
 
-        {userError && (
-          <div className="mb-6 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-center text-xs">
-            {userError}
+        {(player1 || player2) && (
+          <div className="bg-slate-900/50 border border-slate-800/90 rounded-2xl px-4 py-3 mb-6 space-y-2.5">
+            <div className="flex flex-col md:flex-row items-center justify-between gap-3">
+              <label className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includePlanning}
+                  onChange={handleTogglePlanning}
+                  className="w-4 h-4 accent-indigo-500 rounded cursor-pointer"
+                />
+                <span>
+                  Incluir animes en{' '}
+                  <strong className="text-slate-100">Plan to Watch</strong>{' '}
+                  (Pendientes)
+                </span>
+              </label>
+
+              {isMultiplayerReady && (
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-slate-400 uppercase tracking-wider">
+                      Modo 2P:
+                    </span>
+                    <button
+                      onClick={() => handleSelectPlayStyle('versus')}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        playStyle === 'versus'
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      ⚔️ Turnos
+                    </button>
+                    <button
+                      onClick={() => handleSelectPlayStyle('coop')}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        playStyle === 'coop'
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      🤝 Cooperativo
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-slate-400 uppercase tracking-wider">
+                      Cruce:
+                    </span>
+                    <button
+                      onClick={() => handleSelectCombineMode('common')}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        combineMode === 'common'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      🤝 En común
+                      {summary ? ` (${summary.commonCount})` : ''}
+                    </button>
+                    <button
+                      onClick={() => handleSelectCombineMode('any')}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        combineMode === 'any'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      🌐 Cualquiera
+                      {summary ? ` (${summary.unionCount})` : ''}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {isMultiplayerReady && (
+              <div className="text-center text-xs pt-2 border-t border-slate-800/80">
+                {summaryError ? (
+                  <p className="text-rose-400">{summaryError}</p>
+                ) : summary ? (
+                  <div className="space-y-1">
+                    <p className="text-slate-400">
+                      <strong className="text-indigo-300">
+                        @{player1.name}
+                      </strong>{' '}
+                      ({summary.user1Count} animes) +{' '}
+                      <strong className="text-fuchsia-300">
+                        @{player2.name}
+                      </strong>{' '}
+                      ({summary.user2Count} animes) →{' '}
+                      <strong className="text-emerald-300">
+                        {summary.commonCount} en común
+                      </strong>{' '}
+                      ·{' '}
+                      <strong className="text-sky-300">
+                        {summary.unionCount} entre los dos
+                      </strong>
+                    </p>
+                    {activeCombinedCount < 2 && (
+                      <p className="text-amber-300">
+                        ⚠️ Con esta configuración hay menos de 2 animes
+                        disponibles. Prueba a activar &ldquo;Plan to Watch&rdquo;
+                        o cambiar a &ldquo;Cualquiera&rdquo;.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-slate-400">
+                    Calculando cruce de listas entre @{player1.name} y @
+                    {player2.name}...
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Vista del Menú Principal (Hub) */}
+        {activeGame !== null && isVersusEnabled && (
+          <VersusBar
+            player1={player1}
+            player2={player2}
+            currentTurn={currentTurn}
+            scores={versusScores}
+            onToggleTurn={handleNextTurn}
+            onResetScores={handleResetVersus}
+          />
+        )}
+
         {activeGame === null && (
           <div>
             <header className="text-center mb-10 mt-4">
@@ -128,25 +440,27 @@ function App() {
                 Elige tu desafío anime
               </h1>
               <p className="text-slate-400 text-sm max-w-xl mx-auto">
-                Pon a prueba tus conocimientos con datos en tiempo real de AniList. Conecta tu usuario arriba si quieres jugar con tu propia lista.
+                Pon a prueba tus conocimientos con datos en tiempo real de
+                AniList. Conecta a J1 y J2 arriba para competir por turnos con
+                vuestras listas.
               </p>
             </header>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Tarjeta Minijuego #1 */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               <div className="bg-slate-900 border border-slate-800 hover:border-indigo-500/60 rounded-2xl p-6 flex flex-col justify-between transition shadow-xl">
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <span className="text-3xl">⚖️</span>
                     <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                      Global y Tu Lista
+                      1P / 2P · Listas
                     </span>
                   </div>
                   <h2 className="text-2xl font-bold text-white mb-2">
                     Higher or Lower
                   </h2>
                   <p className="text-slate-400 text-sm mb-6">
-                    Compara personajes o animes y adivina cuál tiene más favoritos o popularidad en AniList. Incluye 3 dificultades.
+                    Compara personajes o animes y adivina cuál tiene más
+                    favoritos o popularidad en AniList. Incluye 3 dificultades.
                   </p>
                 </div>
                 <button
@@ -157,20 +471,21 @@ function App() {
                 </button>
               </div>
 
-              {/* Tarjeta Minijuego #2 */}
               <div className="bg-slate-900 border border-slate-800 hover:border-purple-500/60 rounded-2xl p-6 flex flex-col justify-between transition shadow-xl">
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <span className="text-3xl">🃏</span>
                     <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30">
-                      Global y Tu Lista
+                      1P / 2P · Listas
                     </span>
                   </div>
                   <h2 className="text-2xl font-bold text-white mb-2">
                     AniCard
                   </h2>
                   <p className="text-slate-400 text-sm mb-6">
-                    Adivina el anime oculto en 10 intentos usando pistas progresivas: iniciales, fuente, estudio, etiquetas y portada.
+                    Adivina el anime oculto en 10 intentos usando pistas
+                    progresivas: iniciales, fuente, estudio, etiquetas y
+                    portada.
                   </p>
                 </div>
                 <button
@@ -181,20 +496,20 @@ function App() {
                 </button>
               </div>
 
-              {/* Tarjeta Minijuego #3 */}
               <div className="bg-slate-900 border border-slate-800 hover:border-rose-500/60 rounded-2xl p-6 flex flex-col justify-between transition shadow-xl">
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <span className="text-3xl">🪢</span>
                     <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
-                      ¡Nuevo! · 5 Vidas
+                      1P / 2P · 5 Vidas
                     </span>
                   </div>
                   <h2 className="text-2xl font-bold text-white mb-2">
                     Ahorcado Anime
                   </h2>
                   <p className="text-slate-400 text-sm mb-6">
-                    Descubre letra a letra el nombre del personaje o anime oculto antes de quedarte sin tus 5 vidas.
+                    Descubre letra a letra el nombre del personaje o anime
+                    oculto antes de quedarte sin tus 5 vidas.
                   </p>
                 </div>
                 <button
@@ -204,11 +519,58 @@ function App() {
                   Jugar →
                 </button>
               </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-sky-500/60 rounded-2xl p-6 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-3xl">🎙️</span>
+                    <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                      1P / 2P · 4 Opciones
+                    </span>
+                  </div>
+                  <h2 className="text-2xl font-bold text-white mb-2">
+                    Seiyuu Connection
+                  </h2>
+                  <p className="text-slate-400 text-sm mb-6">
+                    Te damos un personaje y debes adivinar cuál de las 4
+                    opciones comparte el mismo actor de voz japonés.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('seiyuu')}
+                  className="w-full py-3 rounded-xl font-semibold bg-sky-600 hover:bg-sky-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-teal-500/60 rounded-2xl p-6 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-3xl">🔍</span>
+                    <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30">
+                      ¡Nuevo! · 1P / 2P
+                    </span>
+                  </div>
+                  <h2 className="text-2xl font-bold text-white mb-2">
+                    Zoom Out
+                  </h2>
+                  <p className="text-slate-400 text-sm mb-6">
+                    Adivina el personaje a partir de una imagen muy ampliada y
+                    borrosa. Cada fallo aleja el zoom y mejora la nitidez.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('zoom-out')}
+                  className="w-full py-3 rounded-xl font-semibold bg-teal-600 hover:bg-teal-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
             </div>
           </div>
         )}
 
-        {/* Vista de Higher or Lower */}
         {activeGame === 'higher-or-lower' && (
           <div>
             <header className="text-center mb-8">
@@ -220,13 +582,16 @@ function App() {
               </p>
             </header>
             <HigherOrLower
-              key={anilistUser ? anilistUser.name : 'guest'}
-              anilistUser={anilistUser}
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
             />
           </div>
         )}
 
-        {/* Vista de AniCard */}
         {activeGame === 'anicard' && (
           <div>
             <header className="text-center mb-8">
@@ -238,13 +603,16 @@ function App() {
               </p>
             </header>
             <AniCard
-              key={anilistUser ? anilistUser.name : 'guest'}
-              anilistUser={anilistUser}
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
             />
           </div>
         )}
 
-        {/* Vista de Ahorcado */}
         {activeGame === 'hangman' && (
           <div>
             <header className="text-center mb-8">
@@ -256,8 +624,54 @@ function App() {
               </p>
             </header>
             <Hangman
-              key={anilistUser ? anilistUser.name : 'guest'}
-              anilistUser={anilistUser}
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+            />
+          </div>
+        )}
+
+        {activeGame === 'seiyuu' && (
+          <div>
+            <header className="text-center mb-8">
+              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
+                Seiyuu Connection
+              </h1>
+              <p className="text-slate-400 text-sm">
+                Adivina qué personaje comparte actor de voz japonés
+              </p>
+            </header>
+            <SeiyuuConnection
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+            />
+          </div>
+        )}
+
+        {activeGame === 'zoom-out' && (
+          <div>
+            <header className="text-center mb-8">
+              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
+                Zoom Out
+              </h1>
+              <p className="text-slate-400 text-sm">
+                Reconoce al personaje mientras se aleja y aclara la imagen
+              </p>
+            </header>
+            <ZoomOut
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
             />
           </div>
         )}
