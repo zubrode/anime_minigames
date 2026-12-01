@@ -84,7 +84,7 @@ function AuthGate() {
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="ej. enrique"
+                placeholder="ej. otaku123"
                 required
                 disabled={loading}
                 autoComplete="username"
