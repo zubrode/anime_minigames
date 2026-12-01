@@ -328,6 +328,9 @@ function Synopsis({
   const [validPool, setValidPool] = useState([])
   const [round, setRound] = useState(null)
   const [attempts, setAttempts] = useState([])
+  const [runStreak, setRunStreak] = useState(0)
+  const [runScore, setRunScore] = useState(0)
+  const [scoreRowId, setScoreRowId] = useState(null)
   const [pickedWordIndex, setPickedWordIndex] = useState(null)
   const [isPickMode, setIsPickMode] = useState(false)
   const [status, setStatus] = useState('playing')
@@ -366,6 +369,9 @@ function Synopsis({
         setValidPool(data.validPool)
         setRound(createSynopsisRound(data.validPool))
         setAttempts([])
+        setRunStreak(0)
+        setRunScore(0)
+        setScoreRowId(null)
         setPickedWordIndex(null)
         setIsPickMode(false)
         setStatus('playing')
@@ -403,6 +409,9 @@ function Synopsis({
         setValidPool(data.validPool)
         setRound(createSynopsisRound(data.validPool))
         setAttempts([])
+        setRunStreak(0)
+        setRunScore(0)
+        setScoreRowId(null)
         setPickedWordIndex(null)
         setIsPickMode(false)
         setStatus('playing')
@@ -422,6 +431,9 @@ function Synopsis({
     setLoading(true)
     setError(null)
     setAttempts([])
+    setRunStreak(0)
+    setRunScore(0)
+    setScoreRowId(null)
     setPickedWordIndex(null)
     setIsPickMode(false)
     setStatus('playing')
@@ -434,7 +446,7 @@ function Synopsis({
     localStorage.setItem(SYNOPSIS_STATS_KEY, JSON.stringify(nextStatsByKey))
   }
 
-  function handleGuessAnime(anime) {
+  async function handleGuessAnime(anime) {
     if (status !== 'playing' || !round) return
 
     const isCorrect = anime.id === round.anime.id
@@ -455,7 +467,11 @@ function Synopsis({
       if (versus?.enabled) {
         versus.onAwardPoints(versus.currentTurn, earnedPoints)
       } else {
-        const nextStreak = stats.streak + 1
+        const nextStreak = runStreak + 1
+        const nextScore = runScore + earnedPoints
+        setRunStreak(nextStreak)
+        setRunScore(nextScore)
+
         saveStats({
           played: stats.played + 1,
           won: stats.won + 1,
@@ -463,15 +479,19 @@ function Synopsis({
           bestStreak: Math.max(stats.bestStreak, nextStreak),
           totalScore: stats.totalScore + earnedPoints,
         })
-        onSaveScore?.({
+
+        const newRowId = await onSaveScore?.({
+          rowId: scoreRowId,
           gameId: 'synopsis',
           modeLabel: getModeLabel(),
-          score: earnedPoints,
+          score: nextScore,
           details: {
-            attempts: newAttempts.length,
-            anime: round.anime.title.romaji,
+            streak: nextStreak,
+            correct: nextStreak,
+            lastAnime: round.anime.title.romaji,
           },
         })
+        if (newRowId) setScoreRowId(newRowId)
       }
       setStatus('won')
     } else if (newAttempts.length >= MAX_ATTEMPTS) {
@@ -520,6 +540,13 @@ function Synopsis({
   }
 
   function handleNewRound() {
+    const wasCorrect = status === 'won'
+    if (!wasCorrect && !versus?.enabled) {
+      setRunStreak(0)
+      setRunScore(0)
+      setScoreRowId(null)
+    }
+
     setRound(createSynopsisRound(validPool, round?.anime?.id))
     setAttempts([])
     setPickedWordIndex(null)
@@ -634,16 +661,18 @@ function Synopsis({
             {!versus?.enabled && (
               <>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                  🔥 Racha:{' '}
-                  <strong className="text-amber-400">{stats.streak}</strong>{' '}
-                  <span className="text-slate-500 text-xs">
-                    (Máx: {stats.bestStreak})
+                  Racha actual:{' '}
+                  <strong className="text-emerald-400">
+                    {runStreak} {runStreak === 1 ? 'acierto' : 'aciertos'}
+                  </strong>{' '}
+                  <span className="text-xs text-slate-400">
+                    ({runScore} pts)
                   </span>
                 </div>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                  ⭐ Total:{' '}
-                  <strong className="text-indigo-300">
-                    {stats.totalScore}
+                  🏆 Mejor racha:{' '}
+                  <strong className="text-amber-400">
+                    {stats.bestStreak}
                   </strong>
                 </div>
               </>
@@ -839,12 +868,12 @@ function Synopsis({
                 {status === 'won'
                   ? versus?.enabled
                     ? `¡@${activePlayer?.name} lo adivinó con el ${visiblePercent}% visible! (+${(MAX_ATTEMPTS - (attempts.length - 1)) * 20} pts)`
-                    : `¡Acertaste en ${attempts.length} ${
-                        attempts.length === 1 ? 'intento' : 'intentos'
-                      }! (+${(MAX_ATTEMPTS - (attempts.length - 1)) * 20} pts)`
+                    : `¡Acertaste! Racha: ${runStreak} (${runScore} pts)`
                   : versus?.enabled
                     ? `¡Fallaste con toda la sinopsis! 0 pts para @${activePlayer?.name}.`
-                    : '¡Fallaste con la sinopsis completa!'}
+                    : `¡Fallaste con la sinopsis completa! Racha final de ${runStreak} ${
+                        runStreak === 1 ? 'acierto' : 'aciertos'
+                      } (${runScore} pts guardados).`}
               </p>
               <button
                 onClick={handleNewRound}
@@ -852,7 +881,9 @@ function Synopsis({
               >
                 {versus?.enabled
                   ? `Siguiente ronda (Turno de @${nextPlayer?.name}) →`
-                  : 'Siguiente sinopsis →'}
+                  : status === 'won'
+                    ? 'Continuar racha →'
+                    : 'Empezar nueva racha →'}
               </button>
             </div>
           )}

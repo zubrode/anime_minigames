@@ -182,6 +182,9 @@ function AniCard({
   const [secretAnime, setSecretAnime] = useState(null)
   const [revealedCount, setRevealedCount] = useState(1)
   const [attempts, setAttempts] = useState([])
+  const [runStreak, setRunStreak] = useState(0)
+  const [runScore, setRunScore] = useState(0)
+  const [scoreRowId, setScoreRowId] = useState(null)
   const [status, setStatus] = useState('playing')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -218,6 +221,9 @@ function AniCard({
         setSecretAnime(pickRandomAnime(data))
         setRevealedCount(1)
         setAttempts([])
+        setRunStreak(0)
+        setRunScore(0)
+        setScoreRowId(null)
         setStatus('playing')
         setError(null)
         setLoading(false)
@@ -253,6 +259,9 @@ function AniCard({
         setSecretAnime(pickRandomAnime(data))
         setRevealedCount(1)
         setAttempts([])
+        setRunStreak(0)
+        setRunScore(0)
+        setScoreRowId(null)
         setStatus('playing')
         setLoading(false)
       })
@@ -271,6 +280,9 @@ function AniCard({
     setError(null)
     setRevealedCount(1)
     setAttempts([])
+    setRunStreak(0)
+    setRunScore(0)
+    setScoreRowId(null)
     setStatus('playing')
     setSource(newSource)
   }
@@ -281,7 +293,7 @@ function AniCard({
     localStorage.setItem(ANICARD_STATS_KEY, JSON.stringify(nextStatsByKey))
   }
 
-  function handleGuessAnime(anime) {
+  async function handleGuessAnime(anime) {
     if (status !== 'playing' || !secretAnime) return
 
     const isCorrect = anime.id === secretAnime.id
@@ -301,7 +313,11 @@ function AniCard({
       if (versus?.enabled) {
         versus.onAwardPoints(versus.currentTurn, earnedPoints)
       } else {
-        const nextStreak = stats.streak + 1
+        const nextStreak = runStreak + 1
+        const nextScore = runScore + earnedPoints
+        setRunStreak(nextStreak)
+        setRunScore(nextScore)
+
         saveStats({
           played: stats.played + 1,
           won: stats.won + 1,
@@ -309,15 +325,19 @@ function AniCard({
           bestStreak: Math.max(stats.bestStreak, nextStreak),
           totalScore: stats.totalScore + earnedPoints,
         })
-        onSaveScore?.({
+
+        const newRowId = await onSaveScore?.({
+          rowId: scoreRowId,
           gameId: 'anicard',
           modeLabel: getModeLabel(),
-          score: earnedPoints,
+          score: nextScore,
           details: {
-            attempts: newAttempts.length,
-            anime: secretAnime.title.romaji,
+            streak: nextStreak,
+            correct: nextStreak,
+            lastAnime: secretAnime.title.romaji,
           },
         })
+        if (newRowId) setScoreRowId(newRowId)
       }
       setStatus('won')
     } else if (newAttempts.length >= MAX_ATTEMPTS) {
@@ -363,6 +383,13 @@ function AniCard({
   }
 
   function handleNewRound() {
+    const wasCorrect = status === 'won'
+    if (!wasCorrect && !versus?.enabled) {
+      setRunStreak(0)
+      setRunScore(0)
+      setScoreRowId(null)
+    }
+
     setSecretAnime(pickRandomAnime(pool, secretAnime?.id))
     setRevealedCount(1)
     setAttempts([])
@@ -462,16 +489,18 @@ function AniCard({
             {!versus?.enabled && (
               <>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                  🔥 Racha:{' '}
-                  <strong className="text-amber-400">{stats.streak}</strong>{' '}
-                  <span className="text-slate-500 text-xs">
-                    (Máx: {stats.bestStreak})
+                  Racha actual:{' '}
+                  <strong className="text-emerald-400">
+                    {runStreak} {runStreak === 1 ? 'acierto' : 'aciertos'}
+                  </strong>{' '}
+                  <span className="text-xs text-slate-400">
+                    ({runScore} pts)
                   </span>
                 </div>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                  ⭐ Total:{' '}
-                  <strong className="text-indigo-300">
-                    {stats.totalScore}
+                  🏆 Mejor racha:{' '}
+                  <strong className="text-amber-400">
+                    {stats.bestStreak}
                   </strong>
                 </div>
               </>
@@ -763,12 +792,12 @@ function AniCard({
                     ? `¡@${activePlayer?.name} acertó en ${attempts.length} ${
                         attempts.length === 1 ? 'intento' : 'intentos'
                       }! (+${potentialPoints} pts)`
-                    : `¡Acertaste en ${attempts.length} ${
-                        attempts.length === 1 ? 'intento' : 'intentos'
-                      }! (+${potentialPoints} pts)`
+                    : `¡Acertaste! Racha: ${runStreak} (${runScore} pts)`
                   : versus?.enabled
                     ? `¡Se acabaron las 10 pistas! 0 pts para @${activePlayer?.name}.`
-                    : '¡Se acabaron las 10 pistas!'}
+                    : `¡Se acabaron las 10 pistas! Racha final de ${runStreak} ${
+                        runStreak === 1 ? 'acierto' : 'aciertos'
+                      } (${runScore} pts guardados).`}
               </p>
               <p className="text-sm text-slate-300 mb-4">
                 El anime era{' '}
@@ -782,7 +811,9 @@ function AniCard({
               >
                 {versus?.enabled
                   ? `Siguiente ronda (Turno de @${nextPlayer?.name}) →`
-                  : 'Siguiente anime →'}
+                  : status === 'won'
+                    ? 'Continuar racha →'
+                    : 'Empezar nueva racha →'}
               </button>
             </div>
           )}

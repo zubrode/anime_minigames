@@ -124,6 +124,8 @@ function SeiyuuConnection({
   const [question, setQuestion] = useState(null)
   const [usedPromptIds, setUsedPromptIds] = useState([])
   const [selectedOptionId, setSelectedOptionId] = useState(null)
+  const [currentStreak, setCurrentStreak] = useState(0)
+  const [scoreRowId, setScoreRowId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [statsByKey, setStatsByKey] = useState(() => {
@@ -160,6 +162,8 @@ function SeiyuuConnection({
         setQuestion(firstQuestion)
         setUsedPromptIds([firstQuestion.promptChar.id])
         setSelectedOptionId(null)
+        setCurrentStreak(0)
+        setScoreRowId(null)
         setError(null)
         setLoading(false)
       })
@@ -195,6 +199,8 @@ function SeiyuuConnection({
         setQuestion(firstQuestion)
         setUsedPromptIds([firstQuestion.promptChar.id])
         setSelectedOptionId(null)
+        setCurrentStreak(0)
+        setScoreRowId(null)
         setLoading(false)
       })
       .catch((err) => {
@@ -211,6 +217,8 @@ function SeiyuuConnection({
     setLoading(true)
     setError(null)
     setSelectedOptionId(null)
+    setCurrentStreak(0)
+    setScoreRowId(null)
     setSource(newSource)
   }
 
@@ -220,7 +228,7 @@ function SeiyuuConnection({
     localStorage.setItem(SEIYUU_STATS_KEY, JSON.stringify(nextStatsByKey))
   }
 
-  function handleSelectOption(option) {
+  async function handleSelectOption(option) {
     if (selectedOptionId !== null || !question) return
 
     setSelectedOptionId(option.id)
@@ -230,22 +238,30 @@ function SeiyuuConnection({
       if (versus?.enabled) {
         versus.onAwardPoints(versus.currentTurn, VERSUS_POINTS_PER_HIT)
       } else {
-        const nextStreak = stats.streak + 1
+        const nextStreak = currentStreak + 1
+        setCurrentStreak(nextStreak)
+        const totalPoints = nextStreak * VERSUS_POINTS_PER_HIT
+
         saveStats({
           played: stats.played + 1,
           won: stats.won + 1,
           streak: nextStreak,
           bestStreak: Math.max(stats.bestStreak, nextStreak),
         })
-        onSaveScore?.({
+
+        const newRowId = await onSaveScore?.({
+          rowId: scoreRowId,
           gameId: 'seiyuu',
           modeLabel: getModeLabel(),
-          score: VERSUS_POINTS_PER_HIT,
+          score: totalPoints,
           details: {
-            prompt: question.promptChar.name,
-            seiyuu: question.voiceActor.name,
+            streak: nextStreak,
+            correct: nextStreak,
+            lastPrompt: question.promptChar.name,
+            lastSeiyuu: question.voiceActor.name,
           },
         })
+        if (newRowId) setScoreRowId(newRowId)
       }
     } else if (!versus?.enabled) {
       saveStats({
@@ -258,6 +274,13 @@ function SeiyuuConnection({
 
   function handleNextRound() {
     if (!dataset) return
+
+    const wasCorrect = selectedOptionId === question?.correctCharId
+    if (!wasCorrect && !versus?.enabled) {
+      setCurrentStreak(0)
+      setScoreRowId(null)
+    }
+
     const nextUsed =
       usedPromptIds.length >= dataset.validPromptIds.length ? [] : usedPromptIds
     const nextQuestion = generateSeiyuuQuestion(dataset, nextUsed)
@@ -348,17 +371,22 @@ function SeiyuuConnection({
             {!versus?.enabled && (
               <>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                  🔥 Racha:{' '}
-                  <strong className="text-amber-400">{stats.streak}</strong>{' '}
-                  <span className="text-slate-500 text-xs">
-                    (Máx: {stats.bestStreak})
+                  Racha actual:{' '}
+                  <strong className="text-emerald-400">
+                    {currentStreak} {currentStreak === 1 ? 'acierto' : 'aciertos'}
+                  </strong>{' '}
+                  <span className="text-xs text-slate-400">
+                    ({currentStreak * VERSUS_POINTS_PER_HIT} pts)
                   </span>
                 </div>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                  🎯 Aciertos:{' '}
-                  <strong className="text-sky-300">
-                    {stats.won}/{stats.played}
-                  </strong>
+                  🏆 Mejor racha:{' '}
+                  <strong className="text-amber-400">
+                    {stats.bestStreak}
+                  </strong>{' '}
+                  <span className="text-xs text-slate-400">
+                    ({stats.bestStreak * VERSUS_POINTS_PER_HIT} pts)
+                  </span>
                 </div>
               </>
             )}
@@ -482,10 +510,12 @@ function SeiyuuConnection({
                 {isCorrectAnswer
                   ? versus?.enabled
                     ? `¡Correcto! +${VERSUS_POINTS_PER_HIT} pts para @${activePlayer?.name}.`
-                    : `¡Correcto! (+${VERSUS_POINTS_PER_HIT} pts)`
+                    : `¡Correcto! Racha: ${currentStreak} (${currentStreak * VERSUS_POINTS_PER_HIT} pts)`
                   : versus?.enabled
                     ? `¡Fallaste! 0 pts para @${activePlayer?.name}.`
-                    : '¡Casi! Ese personaje tenía otra voz.'}
+                    : `¡Fallaste! Fin de la racha de ${currentStreak} ${
+                        currentStreak === 1 ? 'acierto' : 'aciertos'
+                      }.`}
               </p>
               <button
                 onClick={handleNextRound}
@@ -493,7 +523,9 @@ function SeiyuuConnection({
               >
                 {versus?.enabled
                   ? `Siguiente ronda (Turno de @${nextPlayer?.name}) →`
-                  : 'Siguiente personaje →'}
+                  : isCorrectAnswer
+                    ? 'Continuar racha →'
+                    : 'Empezar nueva racha →'}
               </button>
             </div>
           )}

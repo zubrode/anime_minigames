@@ -16,6 +16,7 @@ const DEFAULT_STATS = {
   won: 0,
   streak: 0,
   bestStreak: 0,
+  totalScore: 0,
 }
 
 const KEYBOARD_ROWS = [
@@ -260,6 +261,9 @@ function Hangman({
   const [targetItem, setTargetItem] = useState(null)
   const [guessedChars, setGuessedChars] = useState([])
   const [wrongGuesses, setWrongGuesses] = useState(0)
+  const [runStreak, setRunStreak] = useState(0)
+  const [runScore, setRunScore] = useState(0)
+  const [scoreRowId, setScoreRowId] = useState(null)
   const [imageHintUsed, setImageHintUsed] = useState(false)
   const [animeHintUsed, setAnimeHintUsed] = useState(false)
   const [status, setStatus] = useState('playing')
@@ -314,6 +318,9 @@ function Hangman({
         setTargetItem(pickRandomTarget(data))
         setGuessedChars([])
         setWrongGuesses(0)
+        setRunStreak(0)
+        setRunScore(0)
+        setScoreRowId(null)
         setImageHintUsed(false)
         setAnimeHintUsed(false)
         setStatus('playing')
@@ -343,7 +350,7 @@ function Hangman({
   }, [source, mode, combineMode, singlePlayer])
 
   const handleGuessChar = useCallback(
-    (rawChar) => {
+    async (rawChar) => {
       if (status !== 'playing' || !targetItem) return
 
       const char = rawChar.toUpperCase()
@@ -368,19 +375,31 @@ function Hangman({
           if (versus?.enabled) {
             versus.onAwardPoints(versus.currentTurn, earnedPoints)
           } else {
-            const nextStreak = stats.streak + 1
+            const nextStreak = runStreak + 1
+            const nextScore = runScore + earnedPoints
+            setRunStreak(nextStreak)
+            setRunScore(nextScore)
+
             saveStats({
               played: stats.played + 1,
               won: stats.won + 1,
               streak: nextStreak,
               bestStreak: Math.max(stats.bestStreak, nextStreak),
+              totalScore: stats.totalScore + earnedPoints,
             })
-            onSaveScore?.({
+
+            const newRowId = await onSaveScore?.({
+              rowId: scoreRowId,
               gameId: 'hangman',
               modeLabel: getModeLabel(),
-              score: earnedPoints,
-              details: { livesLeft: livesRemaining, target: targetItem.name },
+              score: nextScore,
+              details: {
+                streak: nextStreak,
+                correct: nextStreak,
+                lastTarget: targetItem.name,
+              },
             })
+            if (newRowId) setScoreRowId(newRowId)
           }
           setStatus('won')
         }
@@ -404,6 +423,9 @@ function Hangman({
       targetItem,
       guessedChars,
       wrongGuesses,
+      runStreak,
+      runScore,
+      scoreRowId,
       stats,
       saveStats,
       versus,
@@ -445,6 +467,9 @@ function Hangman({
         setTargetItem(pickRandomTarget(data))
         setGuessedChars([])
         setWrongGuesses(0)
+        setRunStreak(0)
+        setRunScore(0)
+        setScoreRowId(null)
         setImageHintUsed(false)
         setAnimeHintUsed(false)
         setStatus('playing')
@@ -465,6 +490,9 @@ function Hangman({
     setError(null)
     setGuessedChars([])
     setWrongGuesses(0)
+    setRunStreak(0)
+    setRunScore(0)
+    setScoreRowId(null)
     setImageHintUsed(false)
     setAnimeHintUsed(false)
     setStatus('playing')
@@ -478,13 +506,16 @@ function Hangman({
     setError(null)
     setGuessedChars([])
     setWrongGuesses(0)
+    setRunStreak(0)
+    setRunScore(0)
+    setScoreRowId(null)
     setImageHintUsed(false)
     setAnimeHintUsed(false)
     setStatus('playing')
     setMode(newMode)
   }
 
-  function handleRevealLetterHint() {
+  async function handleRevealLetterHint() {
     if (status !== 'playing' || !targetItem || wrongGuesses >= MAX_LIVES - 1) {
       return
     }
@@ -522,19 +553,31 @@ function Hangman({
       if (versus?.enabled) {
         versus.onAwardPoints(versus.currentTurn, earnedPoints)
       } else {
-        const nextStreak = stats.streak + 1
+        const nextStreak = runStreak + 1
+        const nextScore = runScore + earnedPoints
+        setRunStreak(nextStreak)
+        setRunScore(nextScore)
+
         saveStats({
           played: stats.played + 1,
           won: stats.won + 1,
           streak: nextStreak,
           bestStreak: Math.max(stats.bestStreak, nextStreak),
+          totalScore: stats.totalScore + earnedPoints,
         })
-        onSaveScore?.({
+
+        const newRowId = await onSaveScore?.({
+          rowId: scoreRowId,
           gameId: 'hangman',
           modeLabel: getModeLabel(),
-          score: earnedPoints,
-          details: { livesLeft: livesRemaining, target: targetItem.name },
+          score: nextScore,
+          details: {
+            streak: nextStreak,
+            correct: nextStreak,
+            lastTarget: targetItem.name,
+          },
         })
+        if (newRowId) setScoreRowId(newRowId)
       }
       setStatus('won')
     }
@@ -567,6 +610,13 @@ function Hangman({
   }
 
   function handleNewRound() {
+    const wasCorrect = status === 'won'
+    if (!wasCorrect && !versus?.enabled) {
+      setRunStreak(0)
+      setRunScore(0)
+      setScoreRowId(null)
+    }
+
     setTargetItem(pickRandomTarget(pool, targetItem?.id))
     setGuessedChars([])
     setWrongGuesses(0)
@@ -702,13 +752,23 @@ function Hangman({
             </div>
 
             {!versus?.enabled && (
-              <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                🔥 Racha:{' '}
-                <strong className="text-amber-400">{stats.streak}</strong>{' '}
-                <span className="text-slate-500 text-xs">
-                  (Máx: {stats.bestStreak})
-                </span>
-              </div>
+              <>
+                <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
+                  Racha actual:{' '}
+                  <strong className="text-emerald-400">
+                    {runStreak} {runStreak === 1 ? 'acierto' : 'aciertos'}
+                  </strong>{' '}
+                  <span className="text-xs text-slate-400">
+                    ({runScore} pts)
+                  </span>
+                </div>
+                <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
+                  🏆 Mejor racha:{' '}
+                  <strong className="text-amber-400">
+                    {stats.bestStreak}
+                  </strong>
+                </div>
+              </>
             )}
 
             <div className="px-4 py-2 rounded-xl bg-slate-900/60 border border-slate-800/80 text-xs text-slate-400">
@@ -912,12 +972,12 @@ function Hangman({
                     ? `¡@${activePlayer?.name} acertó con ${livesLeft} ${
                         livesLeft === 1 ? 'vida' : 'vidas'
                       }! (+${earnedVersusPoints} pts)`
-                    : `¡Salvado! Lo adivinaste con ${livesLeft} ${
-                        livesLeft === 1 ? 'vida restante' : 'vidas restantes'
-                      } (+${earnedVersusPoints} pts)`
+                    : `¡Salvado! Racha: ${runStreak} (${runScore} pts)`
                   : versus?.enabled
                     ? `¡Oh no! 0 pts para @${activePlayer?.name}.`
-                    : '¡Oh no! Te quedaste sin vidas'}
+                    : `¡Oh no! Fin de la racha de ${runStreak} ${
+                        runStreak === 1 ? 'acierto' : 'aciertos'
+                      } (${runScore} pts guardados).`}
               </p>
               <p className="text-sm text-slate-300">
                 La respuesta era{' '}
@@ -937,7 +997,9 @@ function Hangman({
               >
                 {versus?.enabled
                   ? `Siguiente ronda (Turno de @${nextPlayer?.name}) →`
-                  : 'Siguiente ronda →'}
+                  : status === 'won'
+                    ? 'Continuar racha →'
+                    : 'Empezar nueva racha →'}
               </button>
             </div>
           )}

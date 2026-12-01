@@ -320,6 +320,7 @@ function AnimeChain({
   const [pool, setPool] = useState([])
   const [chain, setChain] = useState([])
   const [currentChallenge, setCurrentChallenge] = useState(null)
+  const [scoreRowId, setScoreRowId] = useState(null)
   const [status, setStatus] = useState('playing')
   const [lossDetails, setLossDetails] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -362,6 +363,7 @@ function AnimeChain({
         setPool(data)
         setChain([{ anime: start.startAnime, linkedByChallenge: null }])
         setCurrentChallenge(start.challenge)
+        setScoreRowId(null)
         setStatus('playing')
         setLossDetails(null)
         setError(null)
@@ -403,6 +405,7 @@ function AnimeChain({
         setPool(data)
         setChain([{ anime: start.startAnime, linkedByChallenge: null }])
         setCurrentChallenge(start.challenge)
+        setScoreRowId(null)
         setStatus('playing')
         setLossDetails(null)
         setLoading(false)
@@ -420,6 +423,7 @@ function AnimeChain({
 
     setLoading(true)
     setError(null)
+    setScoreRowId(null)
     setStatus('playing')
     setSource(newSource)
   }
@@ -430,7 +434,7 @@ function AnimeChain({
     localStorage.setItem(CHAIN_STATS_KEY, JSON.stringify(nextStatsByKey))
   }
 
-  function handleGuessAnime(guessedAnime) {
+  async function handleGuessAnime(guessedAnime) {
     if (status !== 'playing' || !currentChallenge || chain.length === 0) return
 
     const currentAnime = chain[chain.length - 1].anime
@@ -464,14 +468,6 @@ function AnimeChain({
           streak: 0,
           totalScore: stats.totalScore + linksCompleted * POINTS_PER_LINK,
         })
-        if (linksCompleted > 0) {
-          onSaveScore?.({
-            gameId: 'anime-chain',
-            modeLabel: getModeLabel(),
-            score: linksCompleted * POINTS_PER_LINK,
-            details: { links: linksCompleted, completed: false },
-          })
-        }
       }
       setStatus('lost')
       return
@@ -482,15 +478,28 @@ function AnimeChain({
       { anime: guessedAnime, linkedByChallenge: currentChallenge },
     ]
     const linksCompleted = nextChain.length - 1
+    const currentScore = linksCompleted * POINTS_PER_LINK
 
     setChain(nextChain)
 
     if (versus?.enabled) {
       versus.onAwardPoints(versus.currentTurn, POINTS_PER_LINK)
+    } else {
+      const newRowId = await onSaveScore?.({
+        rowId: scoreRowId,
+        gameId: 'anime-chain',
+        modeLabel: getModeLabel(),
+        score: currentScore,
+        details: {
+          streak: linksCompleted,
+          correct: linksCompleted,
+          completed: linksCompleted >= CHAIN_TARGET,
+        },
+      })
+      if (newRowId) setScoreRowId(newRowId)
     }
 
     if (linksCompleted >= CHAIN_TARGET) {
-      const earnedPoints = CHAIN_TARGET * POINTS_PER_LINK
       if (!versus?.enabled) {
         const nextStreak = stats.streak + 1
         saveStats({
@@ -498,13 +507,7 @@ function AnimeChain({
           won: stats.won + 1,
           streak: nextStreak,
           bestStreak: Math.max(stats.bestStreak, nextStreak),
-          totalScore: stats.totalScore + earnedPoints,
-        })
-        onSaveScore?.({
-          gameId: 'anime-chain',
-          modeLabel: getModeLabel(),
-          score: earnedPoints,
-          details: { links: linksCompleted, completed: true },
+          totalScore: stats.totalScore + currentScore,
         })
       }
       setStatus('won')
@@ -524,7 +527,6 @@ function AnimeChain({
     )
 
     if (!nextChallenge) {
-      const earnedPoints = linksCompleted * POINTS_PER_LINK
       if (!versus?.enabled) {
         const nextStreak = stats.streak + 1
         saveStats({
@@ -532,13 +534,7 @@ function AnimeChain({
           won: stats.won + 1,
           streak: nextStreak,
           bestStreak: Math.max(stats.bestStreak, nextStreak),
-          totalScore: stats.totalScore + earnedPoints,
-        })
-        onSaveScore?.({
-          gameId: 'anime-chain',
-          modeLabel: getModeLabel(),
-          score: earnedPoints,
-          details: { links: linksCompleted, completed: true },
+          totalScore: stats.totalScore + currentScore,
         })
       }
       setStatus('won')
@@ -553,6 +549,7 @@ function AnimeChain({
   }
 
   function handleNewChain() {
+    setScoreRowId(null)
     const start = createChainStart(pool, chain[0]?.anime?.id)
     if (!start) return
 
@@ -837,7 +834,8 @@ function AnimeChain({
                     <p className="text-xs text-emerald-300 font-semibold">
                       Sumaste +{linksDone * POINTS_PER_LINK} pts por tus{' '}
                       {linksDone}{' '}
-                      {linksDone === 1 ? 'enlace logrado' : 'enlaces logrados'}.
+                      {linksDone === 1 ? 'enlace logrado' : 'enlaces logrados'}{' '}
+                      (guardados en el ranking).
                     </p>
                   )}
                   {lossDetails.validExamples.length > 0 && (
@@ -855,7 +853,7 @@ function AnimeChain({
                 <p className="text-sm text-slate-300 mb-4">
                   {versus?.enabled
                     ? '¡Gran trabajo enlazando los 5 animes!'
-                    : `Has sumado +${linksDone * POINTS_PER_LINK} puntos.`}
+                    : `Has sumado +${linksDone * POINTS_PER_LINK} puntos a tu récord.`}
                 </p>
               )}
 

@@ -82,6 +82,9 @@ function ZoomOut({
   const [pool, setPool] = useState([])
   const [round, setRound] = useState(null)
   const [attempts, setAttempts] = useState([])
+  const [runStreak, setRunStreak] = useState(0)
+  const [runScore, setRunScore] = useState(0)
+  const [scoreRowId, setScoreRowId] = useState(null)
   const [status, setStatus] = useState('playing')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -117,6 +120,9 @@ function ZoomOut({
         setPool(data)
         setRound(createRound(data))
         setAttempts([])
+        setRunStreak(0)
+        setRunScore(0)
+        setScoreRowId(null)
         setStatus('playing')
         setError(null)
         setLoading(false)
@@ -151,6 +157,9 @@ function ZoomOut({
         setPool(data)
         setRound(createRound(data))
         setAttempts([])
+        setRunStreak(0)
+        setRunScore(0)
+        setScoreRowId(null)
         setStatus('playing')
         setLoading(false)
       })
@@ -168,6 +177,9 @@ function ZoomOut({
     setLoading(true)
     setError(null)
     setAttempts([])
+    setRunStreak(0)
+    setRunScore(0)
+    setScoreRowId(null)
     setStatus('playing')
     setSource(newSource)
   }
@@ -178,7 +190,7 @@ function ZoomOut({
     localStorage.setItem(ZOOM_STATS_KEY, JSON.stringify(nextStatsByKey))
   }
 
-  function handleGuessCharacter(character) {
+  async function handleGuessCharacter(character) {
     if (status !== 'playing' || !round) return
 
     const isCorrect = character.id === round.character.id
@@ -198,7 +210,11 @@ function ZoomOut({
       if (versus?.enabled) {
         versus.onAwardPoints(versus.currentTurn, earnedPoints)
       } else {
-        const nextStreak = stats.streak + 1
+        const nextStreak = runStreak + 1
+        const nextScore = runScore + earnedPoints
+        setRunStreak(nextStreak)
+        setRunScore(nextScore)
+
         saveStats({
           played: stats.played + 1,
           won: stats.won + 1,
@@ -206,15 +222,19 @@ function ZoomOut({
           bestStreak: Math.max(stats.bestStreak, nextStreak),
           totalScore: stats.totalScore + earnedPoints,
         })
-        onSaveScore?.({
+
+        const newRowId = await onSaveScore?.({
+          rowId: scoreRowId,
           gameId: 'zoom-out',
           modeLabel: getModeLabel(),
-          score: earnedPoints,
+          score: nextScore,
           details: {
-            attempts: newAttempts.length,
-            character: round.character.name,
+            streak: nextStreak,
+            correct: nextStreak,
+            lastCharacter: round.character.name,
           },
         })
+        if (newRowId) setScoreRowId(newRowId)
       }
       setStatus('won')
     } else if (newAttempts.length >= MAX_ATTEMPTS) {
@@ -256,6 +276,13 @@ function ZoomOut({
   }
 
   function handleNewRound() {
+    const wasCorrect = status === 'won'
+    if (!wasCorrect && !versus?.enabled) {
+      setRunStreak(0)
+      setRunScore(0)
+      setScoreRowId(null)
+    }
+
     setRound(createRound(pool, round?.character?.id))
     setAttempts([])
     setStatus('playing')
@@ -364,16 +391,18 @@ function ZoomOut({
             {!versus?.enabled && (
               <>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                  🔥 Racha:{' '}
-                  <strong className="text-amber-400">{stats.streak}</strong>{' '}
-                  <span className="text-slate-500 text-xs">
-                    (Máx: {stats.bestStreak})
+                  Racha actual:{' '}
+                  <strong className="text-emerald-400">
+                    {runStreak} {runStreak === 1 ? 'acierto' : 'aciertos'}
+                  </strong>{' '}
+                  <span className="text-xs text-slate-400">
+                    ({runScore} pts)
                   </span>
                 </div>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                  ⭐ Total:{' '}
-                  <strong className="text-indigo-300">
-                    {stats.totalScore}
+                  🏆 Mejor racha:{' '}
+                  <strong className="text-amber-400">
+                    {stats.bestStreak}
                   </strong>
                 </div>
               </>
@@ -490,12 +519,12 @@ function ZoomOut({
                     ? `¡@${activePlayer?.name} lo reconoció en ${attempts.length} ${
                         attempts.length === 1 ? 'intento' : 'intentos'
                       }! (+${(MAX_ATTEMPTS - (attempts.length - 1)) * 10} pts)`
-                    : `¡Acertaste en ${attempts.length} ${
-                        attempts.length === 1 ? 'intento' : 'intentos'
-                      }! (+${(MAX_ATTEMPTS - (attempts.length - 1)) * 10} pts)`
+                    : `¡Acertaste! Racha: ${runStreak} (${runScore} pts)`
                   : versus?.enabled
                     ? `¡Se acabaron los 6 intentos! 0 pts para @${activePlayer?.name}.`
-                    : '¡Se acabaron los 6 intentos!'}
+                    : `¡Se acabaron los 6 intentos! Racha final de ${runStreak} ${
+                        runStreak === 1 ? 'acierto' : 'aciertos'
+                      } (${runScore} pts guardados).`}
               </p>
               <button
                 onClick={handleNewRound}
@@ -503,7 +532,9 @@ function ZoomOut({
               >
                 {versus?.enabled
                   ? `Siguiente ronda (Turno de @${nextPlayer?.name}) →`
-                  : 'Siguiente personaje →'}
+                  : status === 'won'
+                    ? 'Continuar racha →'
+                    : 'Empezar nueva racha →'}
               </button>
             </div>
           )}

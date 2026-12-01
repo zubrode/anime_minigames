@@ -100,6 +100,7 @@ function HigherOrLower({
   const [rightItem, setRightItem] = useState(null)
   const [usedIds, setUsedIds] = useState([])
   const [score, setScore] = useState(0)
+  const [scoreRowId, setScoreRowId] = useState(null)
   const [bestScores, setBestScores] = useState(() => {
     try {
       const saved = localStorage.getItem(BEST_SCORES_KEY)
@@ -150,6 +151,7 @@ function HigherOrLower({
         setRightItem(second)
         setUsedIds([first.id, second.id])
         setScore(0)
+        setScoreRowId(null)
         setIsNewRecord(false)
         setStatus('playing')
         setError(null)
@@ -206,6 +208,7 @@ function HigherOrLower({
         setRightItem(second)
         setUsedIds([first.id, second.id])
         setScore(0)
+        setScoreRowId(null)
         setIsNewRecord(false)
         setStatus('playing')
         setLoading(false)
@@ -224,6 +227,7 @@ function HigherOrLower({
     setLoading(true)
     setError(null)
     setScore(0)
+    setScoreRowId(null)
     setIsNewRecord(false)
     setStatus('playing')
     setSource(newSource)
@@ -235,6 +239,7 @@ function HigherOrLower({
     setLoading(true)
     setError(null)
     setScore(0)
+    setScoreRowId(null)
     setIsNewRecord(false)
     setStatus('playing')
     setMode(newMode)
@@ -245,12 +250,13 @@ function HigherOrLower({
     setLoading(true)
     setError(null)
     setScore(0)
+    setScoreRowId(null)
     setIsNewRecord(false)
     setStatus('playing')
     setDifficulty(newDifficulty)
   }
 
-  function handleGuess(choice) {
+  async function handleGuess(choice) {
     if (status !== 'playing') return
 
     const isHigher = rightItem.value > leftItem.value
@@ -272,17 +278,18 @@ function HigherOrLower({
             JSON.stringify(updatedBestScores)
           )
         }
+
+        const newRowId = await onSaveScore?.({
+          rowId: scoreRowId,
+          gameId: 'higher-or-lower',
+          modeLabel: getModeLabel(),
+          score: nextScore * 10,
+          details: { streak: nextScore, mode, source },
+        })
+        if (newRowId) setScoreRowId(newRowId)
       }
       setStatus('correct')
     } else {
-      if (!versus?.enabled && score > 0) {
-        onSaveScore?.({
-          gameId: 'higher-or-lower',
-          modeLabel: getModeLabel(),
-          score: score * 10,
-          details: { streak: score, mode, source },
-        })
-      }
       setStatus('gameover')
     }
   }
@@ -305,6 +312,7 @@ function HigherOrLower({
     setRightItem(second)
     setUsedIds([first.id, second.id])
     setScore(0)
+    setScoreRowId(null)
     setIsNewRecord(false)
     setStatus('playing')
     if (versus?.enabled) {
@@ -478,9 +486,12 @@ function HigherOrLower({
             {!versus?.enabled && (
               <>
                 <div className="px-5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm font-semibold">
-                  Puntuación:{' '}
+                  Racha actual:{' '}
                   <span className="text-indigo-400 text-lg font-bold ml-1">
                     {score}
+                  </span>{' '}
+                  <span className="text-xs text-slate-400">
+                    ({score * 10} pts)
                   </span>
                 </div>
 
@@ -586,7 +597,7 @@ function HigherOrLower({
               <p className="text-emerald-300 font-semibold mb-3">
                 {versus?.enabled
                   ? `¡Correcto! +${VERSUS_POINTS_PER_HIT} pts para @${activePlayer?.name}.`
-                  : '¡Correcto! Sumas 1 punto.'}
+                  : '¡Correcto! Sumas 1 punto a tu racha.'}
               </p>
               <button
                 onClick={handleNextRound}
@@ -609,14 +620,14 @@ function HigherOrLower({
               <p className="text-rose-300 font-semibold mb-1">
                 {versus?.enabled
                   ? `¡Fallaste! @${activePlayer?.name} no suma puntos.`
-                  : '¡Fallaste! Fin de la partida.'}
+                  : '¡Fallaste! Fin de la racha.'}
               </p>
               {!versus?.enabled && (
                 <p className="text-slate-300 text-sm mb-4">
-                  Tu puntuación final ha sido de{' '}
+                  Tu racha final ha sido de{' '}
                   <strong className="text-white">{score}</strong>{' '}
-                  {score === 1 ? 'punto' : 'puntos'}
-                  {score > 0 ? ` (+${score * 10} pts al ranking)` : ''}.
+                  {score === 1 ? 'acierto' : 'aciertos'} ({score * 10} pts
+                  guardados en el ranking).
                 </p>
               )}
               <button
