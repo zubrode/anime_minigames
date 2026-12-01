@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import SearchAutocomplete from '../components/SearchAutocomplete'
 import {
   fetchAniCardPool,
   fetchMultiplayerAniCardPool,
@@ -283,52 +284,6 @@ function createChainStart(pool, excludeId = null) {
   return null
 }
 
-function filterAnimeSuggestions(pool, searchQuery, usedIds) {
-  const q = searchQuery.trim().toLowerCase()
-  if (!q) return []
-
-  const available = pool.filter((anime) => !usedIds.includes(anime.id))
-
-  if (q.length === 1) {
-    return available
-      .filter((anime) => {
-        const romaji = anime.title.romaji?.toLowerCase() || ''
-        const english = anime.title.english?.toLowerCase() || ''
-        return romaji.startsWith(q) || english.startsWith(q)
-      })
-      .sort((a, b) => a.title.romaji.localeCompare(b.title.romaji))
-      .slice(0, 12)
-  }
-
-  const startsWithWord = (text) =>
-    text.split(/[\s:,\-!?()]+/).some((word) => word.startsWith(q))
-
-  const exactPrefixMatches = []
-  const wordOrPartialMatches = []
-
-  for (const anime of available) {
-    const romaji = anime.title.romaji?.toLowerCase() || ''
-    const english = anime.title.english?.toLowerCase() || ''
-    const synonyms = (anime.synonyms || []).map((s) => s.toLowerCase())
-
-    if (romaji.startsWith(q) || english.startsWith(q)) {
-      exactPrefixMatches.push(anime)
-    } else if (q.length === 2) {
-      if (startsWithWord(romaji) || startsWithWord(english)) {
-        wordOrPartialMatches.push(anime)
-      }
-    } else if (
-      romaji.includes(q) ||
-      english.includes(q) ||
-      synonyms.some((syn) => syn.includes(q))
-    ) {
-      wordOrPartialMatches.push(anime)
-    }
-  }
-
-  return [...exactPrefixMatches, ...wordOrPartialMatches].slice(0, 12)
-}
-
 function loadChainPool(source, player1, player2, combineMode, includePlanning) {
   if (source === 'multi' && player1 && player2) {
     return fetchMultiplayerAniCardPool(
@@ -344,7 +299,7 @@ function loadChainPool(source, player1, player2, combineMode, includePlanning) {
     return fetchUserAniCardPool(singlePlayer.name, includePlanning)
   }
 
-  return fetchAniCardPool(4)
+  return fetchAniCardPool(6)
 }
 
 function AnimeChain({
@@ -353,6 +308,7 @@ function AnimeChain({
   combineMode,
   includePlanning,
   versus,
+  onSaveScore,
 }) {
   const isMultiplayerReady = Boolean(player1 && player2)
   const singlePlayer = player1 || player2
@@ -364,7 +320,6 @@ function AnimeChain({
   const [pool, setPool] = useState([])
   const [chain, setChain] = useState([])
   const [currentChallenge, setCurrentChallenge] = useState(null)
-  const [searchQuery, setSearchQuery] = useState('')
   const [status, setStatus] = useState('playing')
   const [lossDetails, setLossDetails] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -407,7 +362,6 @@ function AnimeChain({
         setPool(data)
         setChain([{ anime: start.startAnime, linkedByChallenge: null }])
         setCurrentChallenge(start.challenge)
-        setSearchQuery('')
         setStatus('playing')
         setLossDetails(null)
         setError(null)
@@ -424,6 +378,16 @@ function AnimeChain({
     }
   }, [source, player1, player2, combineMode, includePlanning])
 
+  function getModeLabel() {
+    if (source === 'multi') {
+      return `J1+J2 (${combineMode === 'common' ? 'En común' : 'Cualquiera'})`
+    }
+    if (source === 'user' && singlePlayer) {
+      return `Lista @${singlePlayer.name}`
+    }
+    return 'Global (Top 300)'
+  }
+
   function handleRetry() {
     setLoading(true)
     setError(null)
@@ -439,7 +403,6 @@ function AnimeChain({
         setPool(data)
         setChain([{ anime: start.startAnime, linkedByChallenge: null }])
         setCurrentChallenge(start.challenge)
-        setSearchQuery('')
         setStatus('playing')
         setLossDetails(null)
         setLoading(false)
@@ -479,8 +442,6 @@ function AnimeChain({
       usedIds
     )
 
-    setSearchQuery('')
-
     if (!isMatch) {
       const validExamples = pool
         .filter((item) =>
@@ -495,12 +456,22 @@ function AnimeChain({
         validExamples,
       })
 
+      const linksCompleted = chain.length - 1
       if (!versus?.enabled) {
         saveStats({
           ...stats,
           played: stats.played + 1,
           streak: 0,
+          totalScore: stats.totalScore + linksCompleted * POINTS_PER_LINK,
         })
+        if (linksCompleted > 0) {
+          onSaveScore?.({
+            gameId: 'anime-chain',
+            modeLabel: getModeLabel(),
+            score: linksCompleted * POINTS_PER_LINK,
+            details: { links: linksCompleted, completed: false },
+          })
+        }
       }
       setStatus('lost')
       return
@@ -519,6 +490,7 @@ function AnimeChain({
     }
 
     if (linksCompleted >= CHAIN_TARGET) {
+      const earnedPoints = CHAIN_TARGET * POINTS_PER_LINK
       if (!versus?.enabled) {
         const nextStreak = stats.streak + 1
         saveStats({
@@ -526,7 +498,13 @@ function AnimeChain({
           won: stats.won + 1,
           streak: nextStreak,
           bestStreak: Math.max(stats.bestStreak, nextStreak),
-          totalScore: stats.totalScore + CHAIN_TARGET * POINTS_PER_LINK,
+          totalScore: stats.totalScore + earnedPoints,
+        })
+        onSaveScore?.({
+          gameId: 'anime-chain',
+          modeLabel: getModeLabel(),
+          score: earnedPoints,
+          details: { links: linksCompleted, completed: true },
         })
       }
       setStatus('won')
@@ -546,6 +524,7 @@ function AnimeChain({
     )
 
     if (!nextChallenge) {
+      const earnedPoints = linksCompleted * POINTS_PER_LINK
       if (!versus?.enabled) {
         const nextStreak = stats.streak + 1
         saveStats({
@@ -553,7 +532,13 @@ function AnimeChain({
           won: stats.won + 1,
           streak: nextStreak,
           bestStreak: Math.max(stats.bestStreak, nextStreak),
-          totalScore: stats.totalScore + linksCompleted * POINTS_PER_LINK,
+          totalScore: stats.totalScore + earnedPoints,
+        })
+        onSaveScore?.({
+          gameId: 'anime-chain',
+          modeLabel: getModeLabel(),
+          score: earnedPoints,
+          details: { links: linksCompleted, completed: true },
         })
       }
       setStatus('won')
@@ -573,7 +558,6 @@ function AnimeChain({
 
     setChain([{ anime: start.startAnime, linkedByChallenge: null }])
     setCurrentChallenge(start.challenge)
-    setSearchQuery('')
     setStatus('playing')
     setLossDetails(null)
 
@@ -584,8 +568,6 @@ function AnimeChain({
 
   const linksDone = Math.max(0, chain.length - 1)
   const usedIds = chain.map((node) => node.anime.id)
-  const suggestions = filterAnimeSuggestions(pool, searchQuery, usedIds)
-  const hasQuery = searchQuery.trim().length > 0
   const currentAnime = chain[chain.length - 1]?.anime
 
   return (
@@ -604,7 +586,7 @@ function AnimeChain({
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            🌍 Global (Top 200)
+            🌍 Global (Top 300)
           </button>
 
           <button
@@ -809,51 +791,15 @@ function AnimeChain({
                 </div>
               </div>
 
-              <div className="max-w-xl mx-auto relative">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && suggestions.length > 0) {
-                      e.preventDefault()
-                      handleGuessAnime(suggestions[0])
-                    }
-                  }}
-                  placeholder="Escribe un anime que cumpla la condición..."
-                  className="w-full px-4 py-3 rounded-xl bg-slate-900 border border-violet-500/40 text-white placeholder-slate-500 focus:outline-none focus:border-violet-400"
-                />
-
-                {hasQuery && (
-                  <div className="mt-2 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-72 overflow-y-auto">
-                    {suggestions.length > 0 ? (
-                      suggestions.map((anime) => (
-                        <button
-                          key={anime.id}
-                          type="button"
-                          onClick={() => handleGuessAnime(anime)}
-                          className="w-full text-left px-4 py-2.5 hover:bg-violet-600/20 border-b border-slate-800/80 last:border-b-0 transition cursor-pointer"
-                        >
-                          <p className="text-sm font-semibold text-white">
-                            {anime.title.romaji}
-                          </p>
-                          {anime.title.english &&
-                            anime.title.english !== anime.title.romaji && (
-                              <p className="text-xs text-slate-400">
-                                {anime.title.english}
-                              </p>
-                            )}
-                        </button>
-                      ))
-                    ) : (
-                      <p className="px-4 py-3 text-xs text-slate-400">
-                        No se encontraron animes con &ldquo;{searchQuery}&rdquo;
-                        en este catálogo.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
+              <SearchAutocomplete
+                key={`${chain[0]?.anime?.id}-${linksDone}`}
+                items={pool}
+                guessedIds={usedIds}
+                mode="anime"
+                theme="violet"
+                onSelect={handleGuessAnime}
+                placeholder="Escribe un anime que cumpla la condición..."
+              />
             </>
           ) : (
             <div
@@ -887,6 +833,13 @@ function AnimeChain({
                     </strong>
                     ).
                   </p>
+                  {!versus?.enabled && linksDone > 0 && (
+                    <p className="text-xs text-emerald-300 font-semibold">
+                      Sumaste +{linksDone * POINTS_PER_LINK} pts por tus{' '}
+                      {linksDone}{' '}
+                      {linksDone === 1 ? 'enlace logrado' : 'enlaces logrados'}.
+                    </p>
+                  )}
                   {lossDetails.validExamples.length > 0 && (
                     <p className="text-xs text-slate-400">
                       Ejemplos válidos:{' '}

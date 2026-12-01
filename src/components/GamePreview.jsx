@@ -1,0 +1,297 @@
+function GamePreview({ gameId }) {
+  switch (gameId) {
+    case 'higher-or-lower':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex items-center justify-center gap-2 relative select-none">
+          <div className="w-20 h-24 rounded-lg bg-slate-900 border border-indigo-500/40 p-1.5 flex flex-col justify-between items-center">
+            <div className="w-full h-12 rounded bg-gradient-to-br from-indigo-500/40 to-purple-500/30 flex items-center justify-center text-lg">
+              🧑‍🎤
+            </div>
+            <span className="text-[10px] font-extrabold text-indigo-300">
+              ❤️ 94.2k
+            </span>
+          </div>
+
+          <div className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[10px] font-black text-amber-300 shrink-0">
+            VS
+          </div>
+
+          <div className="w-20 h-24 rounded-lg bg-slate-900 border border-slate-700 p-1.5 flex flex-col justify-between items-center">
+            <div className="w-full h-12 rounded bg-gradient-to-br from-rose-500/30 to-amber-500/20 flex items-center justify-center text-lg">
+              🥷
+            </div>
+            <div className="flex gap-1">
+              <span className="px-1.5 py-0.5 rounded bg-emerald-600/80 text-[8px] font-bold text-white">
+                ▲
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-rose-600/80 text-[8px] font-bold text-white">
+                ▼
+              </span>
+            </div>
+          </div>
+        </div>
+      )
+
+    case 'anicard':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex items-center justify-center gap-2.5 select-none">
+          <div className="w-16 h-24 rounded-lg bg-slate-900 border border-purple-500/40 flex flex-col items-center justify-center">
+            <span className="text-xl opacity-60">🔒</span>
+            <span className="text-[8px] text-purple-300 mt-1 font-bold">
+              PISTA 10
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 flex-1 max-w-44">
+            <div className="h-7 rounded bg-slate-900 border border-purple-500/40 flex items-center justify-center text-[9px] font-bold text-lime-300">
+              JP G
+            </div>
+            <div className="h-7 rounded bg-slate-900 border border-purple-500/40 flex items-center justify-center text-[9px] font-bold text-white">
+              Manga
+            </div>
+            <div className="h-7 rounded bg-slate-900 border border-purple-500/40 flex items-center justify-center text-[9px] font-bold text-lime-300">
+              86/100
+            </div>
+            <div className="h-7 rounded bg-lime-400/15 border border-lime-400/50 flex items-center justify-center text-[8px] font-bold text-lime-200">
+              ★ Tag
+            </div>
+            <div className="h-7 rounded bg-slate-900/60 border border-slate-800 flex items-center justify-center text-[10px] opacity-40">
+              🔒
+            </div>
+            <div className="h-7 rounded bg-slate-900/60 border border-slate-800 flex items-center justify-center text-[10px] opacity-40">
+              🔒
+            </div>
+          </div>
+        </div>
+      )
+
+    case 'hangman':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex flex-col items-center justify-between select-none">
+          <div className="flex items-center gap-4">
+            <svg viewBox="0 0 80 70" className="w-16 h-14">
+              <line
+                x1="10"
+                y1="65"
+                x2="50"
+                y2="65"
+                stroke="#475569"
+                strokeWidth="3"
+              />
+              <line
+                x1="22"
+                y1="65"
+                x2="22"
+                y2="10"
+                stroke="#475569"
+                strokeWidth="3"
+              />
+              <line
+                x1="22"
+                y1="10"
+                x2="55"
+                y2="10"
+                stroke="#475569"
+                strokeWidth="3"
+              />
+              <line
+                x1="55"
+                y1="10"
+                x2="55"
+                y2="18"
+                stroke="#475569"
+                strokeWidth="2.5"
+              />
+              <circle
+                cx="55"
+                cy="25"
+                r="7"
+                fill="none"
+                stroke="#fb7185"
+                strokeWidth="2.5"
+              />
+              <line
+                x1="55"
+                y1="32"
+                x2="55"
+                y2="48"
+                stroke="#fb7185"
+                strokeWidth="2.5"
+              />
+            </svg>
+            <div className="text-[11px] tracking-widest">❤️❤️❤️🖤🖤</div>
+          </div>
+
+          <div className="flex gap-1.5">
+            {['G', 'O', '_', 'O'].map((ch, idx) => (
+              <span
+                key={idx}
+                className={`w-6 h-7 rounded border-b-2 flex items-center justify-center text-xs font-extrabold ${
+                  ch === '_'
+                    ? 'bg-slate-900 border-slate-600 text-slate-500'
+                    : 'bg-slate-800 border-emerald-400 text-white'
+                }`}
+              >
+                {ch}
+              </span>
+            ))}
+          </div>
+        </div>
+      )
+
+    case 'seiyuu':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex flex-col items-center justify-between select-none">
+          <div className="flex items-center gap-2 bg-slate-900 border border-sky-500/40 rounded-lg px-3 py-1">
+            <span className="text-sm">🎙️</span>
+            <span className="text-[10px] font-bold text-sky-300">
+              Misma voz japonesa
+            </span>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1.5 w-full">
+            <div className="h-14 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-sm opacity-60">
+              👤
+            </div>
+            <div className="h-14 rounded-lg bg-emerald-950/50 border border-emerald-400 flex flex-col items-center justify-center text-sm shadow shadow-emerald-500/20">
+              <span>🧙‍♂️</span>
+              <span className="text-[8px] font-bold text-emerald-300">✓</span>
+            </div>
+            <div className="h-14 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-sm opacity-60">
+              👤
+            </div>
+            <div className="h-14 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-sm opacity-60">
+              👤
+            </div>
+          </div>
+        </div>
+      )
+
+    case 'zoom-out':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex items-center justify-center gap-4 select-none">
+          <div className="w-24 h-24 rounded-xl bg-slate-900 border-2 border-teal-500/50 overflow-hidden relative flex items-center justify-center">
+            <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-teal-400/50 via-indigo-400/40 to-amber-300/40 blur-md scale-150" />
+            <span className="absolute text-2xl">🔍</span>
+          </div>
+          <div className="flex flex-col gap-1.5 text-[10px] font-bold">
+            <span className="px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 border border-teal-500/30">
+              5.5x borroso
+            </span>
+            <span className="text-slate-500 text-center">↓</span>
+            <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              1.0x nítido
+            </span>
+          </div>
+        </div>
+      )
+
+    case 'time-attack':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex flex-col items-center justify-between select-none">
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[10px] font-extrabold text-amber-300">
+              ⏱️ 42s
+            </span>
+            <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-[10px] font-extrabold text-emerald-300">
+              🔥 ×3
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1 w-40 items-center">
+            <div className="col-start-2 h-6 rounded bg-slate-800 border border-slate-700 flex items-center justify-center text-[9px] font-bold text-amber-300">
+              1 · ↑
+            </div>
+            <div className="col-start-1 row-start-2 h-6 rounded bg-emerald-600/30 border border-emerald-400 flex items-center justify-center text-[9px] font-bold text-emerald-200">
+              2 · ←
+            </div>
+            <div className="col-start-3 row-start-2 h-6 rounded bg-slate-800 border border-slate-700 flex items-center justify-center text-[9px] font-bold text-amber-300">
+              3 · →
+            </div>
+            <div className="col-start-2 row-start-3 h-6 rounded bg-slate-800 border border-slate-700 flex items-center justify-center text-[9px] font-bold text-amber-300">
+              4 · ↓
+            </div>
+          </div>
+        </div>
+      )
+
+    case 'synopsis':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3.5 flex flex-col justify-center gap-2 select-none">
+          <div className="flex flex-wrap gap-1.5 items-center text-[10px] text-slate-300">
+            <span>After</span>
+            <span className="w-10 h-3.5 rounded bg-slate-800 border border-slate-700" />
+            <span>boy</span>
+            <span className="w-12 h-3.5 rounded bg-amber-500/30 border border-amber-400/70" />
+            <span>to</span>
+            <span className="w-9 h-3.5 rounded bg-slate-800 border border-slate-700" />
+          </div>
+          <div className="flex flex-wrap gap-1.5 items-center text-[10px] text-slate-300">
+            <span className="w-14 h-3.5 rounded bg-slate-800 border border-slate-700" />
+            <span>world</span>
+            <span className="w-11 h-3.5 rounded bg-slate-800 border border-slate-700" />
+            <span>with</span>
+            <span className="w-8 h-3.5 rounded bg-slate-800 border border-slate-700" />
+          </div>
+          <div className="flex justify-between items-center pt-1 text-[9px] text-cyan-300 font-bold">
+            <span>80% tapado</span>
+            <span>🔎 Elegir palabra</span>
+          </div>
+        </div>
+      )
+
+    case 'anime-chain':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex items-center justify-center gap-1.5 select-none">
+          <div className="w-14 h-20 rounded-lg bg-slate-900 border border-emerald-500/50 flex items-center justify-center text-xs font-bold text-white">
+            #1
+          </div>
+          <div className="flex flex-col items-center">
+            <span className="text-[7px] text-emerald-300 font-bold">Estudio</span>
+            <span className="text-emerald-400 text-xs font-bold">→</span>
+          </div>
+          <div className="w-14 h-20 rounded-lg bg-slate-900 border border-emerald-500/50 flex items-center justify-center text-xs font-bold text-white">
+            #2
+          </div>
+          <div className="flex flex-col items-center">
+            <span className="text-[7px] text-violet-300 font-bold">Año</span>
+            <span className="text-violet-400 text-xs font-bold">→</span>
+          </div>
+          <div className="w-14 h-20 rounded-lg bg-violet-500/10 border border-dashed border-violet-400 flex items-center justify-center text-xs font-bold text-violet-300">
+            ?
+          </div>
+        </div>
+      )
+
+    case 'aniwordle':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex flex-col items-center justify-center gap-1.5 select-none">
+          <div className="grid grid-cols-6 gap-1">
+            <span className="w-6 h-6 rounded bg-rose-900/70 border border-rose-600/60" />
+            <span className="w-6 h-6 rounded bg-emerald-600/40 border border-emerald-400" />
+            <span className="w-6 h-6 rounded bg-amber-500/35 border border-amber-400" />
+            <span className="w-6 h-6 rounded bg-rose-900/70 border border-rose-600/60 flex items-center justify-center text-[9px]">
+              ⬆️
+            </span>
+            <span className="w-6 h-6 rounded bg-amber-500/35 border border-amber-400 flex items-center justify-center text-[9px]">
+              ⬇️
+            </span>
+            <span className="w-6 h-6 rounded bg-emerald-600/40 border border-emerald-400" />
+          </div>
+          <div className="grid grid-cols-6 gap-1">
+            <span className="w-6 h-6 rounded bg-emerald-600/40 border border-emerald-400" />
+            <span className="w-6 h-6 rounded bg-emerald-600/40 border border-emerald-400" />
+            <span className="w-6 h-6 rounded bg-emerald-600/40 border border-emerald-400" />
+            <span className="w-6 h-6 rounded bg-emerald-600/40 border border-emerald-400" />
+            <span className="w-6 h-6 rounded bg-emerald-600/40 border border-emerald-400" />
+            <span className="w-6 h-6 rounded bg-emerald-600/40 border border-emerald-400" />
+          </div>
+        </div>
+      )
+
+    default:
+      return null
+  }
+}
+
+export default GamePreview

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   fetchHigherOrLowerPool,
   fetchMultiplayerCharactersPool,
@@ -69,7 +69,7 @@ async function loadTimeAttackData(
         includePlanning
       )
     } else {
-      rawPool = await fetchHigherOrLowerPool('characters', 4)
+      rawPool = await fetchHigherOrLowerPool('characters', 6)
     }
   }
 
@@ -98,6 +98,7 @@ function TimeAttack({
   combineMode,
   includePlanning,
   versus,
+  onSaveScore,
 }) {
   const isMultiplayerReady = Boolean(player1 && player2)
   const singlePlayer = player1 || player2
@@ -107,7 +108,7 @@ function TimeAttack({
   )
   const [validChars, setValidChars] = useState([])
   const [allAnimes, setAllAnimes] = useState([])
-  const [phase, setPhase] = useState('ready') // 'ready' | 'playing' | 'finished'
+  const [phase, setPhase] = useState('ready')
   const [endTime, setEndTime] = useState(null)
   const [timeLeft, setTimeLeft] = useState(ROUND_DURATION_SECONDS)
   const [question, setQuestion] = useState(null)
@@ -129,6 +130,8 @@ function TimeAttack({
     }
   })
 
+  const runSavedRef = useRef(false)
+
   let recordKey = 'global'
   if (source === 'multi' && isMultiplayerReady) {
     const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
@@ -142,6 +145,16 @@ function TimeAttack({
     versus?.currentTurn === 1 ? versus?.player1 : versus?.player2
   const nextPlayer =
     versus?.currentTurn === 1 ? versus?.player2 : versus?.player1
+
+  const getModeLabel = useCallback(() => {
+    if (source === 'multi') {
+      return `J1+J2 (${combineMode === 'common' ? 'En común' : 'Cualquiera'})`
+    }
+    if (source === 'user' && singlePlayer) {
+      return `Lista @${singlePlayer.name}`
+    }
+    return 'Global (Top 300)'
+  }, [source, combineMode, singlePlayer])
 
   useEffect(() => {
     let isCancelled = false
@@ -170,7 +183,6 @@ function TimeAttack({
     }
   }, [source, player1, player2, combineMode, includePlanning])
 
-  // Temporizador principal de 60 segundos
   useEffect(() => {
     if (phase !== 'playing' || !endTime) return
 
@@ -189,7 +201,33 @@ function TimeAttack({
     return () => clearInterval(intervalId)
   }, [phase, endTime])
 
-  // Pasa al siguiente personaje tras el breve flash de acierto/fallo
+  useEffect(() => {
+    if (phase === 'finished' && !runSavedRef.current) {
+      runSavedRef.current = true
+      if (!versus?.enabled && score > 0) {
+        onSaveScore?.({
+          gameId: 'time-attack',
+          modeLabel: getModeLabel(),
+          score,
+          details: {
+            correct: correctCount,
+            total: correctCount + wrongCount,
+            maxCombo,
+          },
+        })
+      }
+    }
+  }, [
+    phase,
+    score,
+    correctCount,
+    wrongCount,
+    maxCombo,
+    versus,
+    onSaveScore,
+    getModeLabel,
+  ])
+
   useEffect(() => {
     if (!feedback || phase !== 'playing') return
 
@@ -264,7 +302,6 @@ function TimeAttack({
     ]
   )
 
-  // Atajos de teclado: 1-4 y flechas
   useEffect(() => {
     if (phase !== 'playing') return
 
@@ -330,6 +367,7 @@ function TimeAttack({
   function handleStartGame() {
     if (validChars.length === 0) return
 
+    runSavedRef.current = false
     const firstQuestion = generateTimeAttackQuestion(validChars, allAnimes, [])
     setQuestion(firstQuestion)
     setUsedIds([firstQuestion.character.id])
@@ -395,7 +433,6 @@ function TimeAttack({
 
   return (
     <div className="space-y-6">
-      {/* Selector de Origen (bloqueado mientras corre el reloj) */}
       <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-center gap-3">
         <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
           Origen:
@@ -413,7 +450,7 @@ function TimeAttack({
               : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
           }`}
         >
-          🌍 Global (Top 200)
+          🌍 Global (Top 300)
         </button>
 
         <button
@@ -481,11 +518,13 @@ function TimeAttack({
           </h2>
           <p className="text-sm text-slate-400">
             Adivina a qué anime pertenece cada personaje. Encadena aciertos para
-            subir tu multiplicador hasta <strong className="text-amber-300">×3</strong>.
+            subir tu multiplicador hasta{' '}
+            <strong className="text-amber-300">×3</strong>.
           </p>
 
           <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs text-slate-300">
-            Controles: ratón, teclas <strong className="text-amber-300">1-4</strong> o{' '}
+            Controles: ratón, teclas{' '}
+            <strong className="text-amber-300">1-4</strong> o{' '}
             <strong className="text-amber-300">flechas ↑ ← → ↓</strong>
           </div>
 
@@ -509,7 +548,6 @@ function TimeAttack({
         </div>
       ) : phase === 'playing' && question ? (
         <div className="space-y-5">
-          {/* Barra superior de tiempo, puntos y combo */}
           <div className="flex flex-wrap items-center justify-center gap-3">
             <div
               className={`px-5 py-2 rounded-xl border text-base font-extrabold transition ${
@@ -535,7 +573,6 @@ function TimeAttack({
             </div>
           </div>
 
-          {/* Tarjeta del personaje */}
           <div className="max-w-sm mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center gap-4 shadow-xl">
             <div className="w-24 h-32 rounded-xl overflow-hidden bg-slate-800 shrink-0 border border-slate-700">
               <img
@@ -565,7 +602,6 @@ function TimeAttack({
             </div>
           </div>
 
-          {/* Cruceta de 4 opciones (1/↑ Arriba, 2/← Izq, 3/→ Der, 4/↓ Abajo) */}
           <div className="max-w-2xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2 sm:w-2/3 sm:mx-auto w-full">
               {renderOptionButton(question.options[0], 0)}

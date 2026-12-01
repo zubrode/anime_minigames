@@ -83,7 +83,7 @@ function loadHangmanPool(
       : fetchUserAnimeList(singlePlayer.name, includePlanning)
   }
 
-  return fetchHigherOrLowerPool(mode, 4)
+  return fetchHigherOrLowerPool(mode, 6)
 }
 
 function HangmanDrawing({ wrongCount }) {
@@ -241,7 +241,14 @@ function HangmanDrawing({ wrongCount }) {
   )
 }
 
-function Hangman({ player1, player2, combineMode, includePlanning, versus }) {
+function Hangman({
+  player1,
+  player2,
+  combineMode,
+  includePlanning,
+  versus,
+  onSaveScore,
+}) {
   const isMultiplayerReady = Boolean(player1 && player2)
   const singlePlayer = player1 || player2
 
@@ -324,6 +331,17 @@ function Hangman({ player1, player2, combineMode, includePlanning, versus }) {
     }
   }, [source, mode, player1, player2, combineMode, includePlanning])
 
+  const getModeLabel = useCallback(() => {
+    const modeName = mode === 'animes' ? 'Animes' : 'Personajes'
+    if (source === 'multi') {
+      return `J1+J2 (${combineMode === 'common' ? 'En común' : 'Cualquiera'}) · ${modeName}`
+    }
+    if (source === 'user' && singlePlayer) {
+      return `Lista @${singlePlayer.name} · ${modeName}`
+    }
+    return `Global (Top 300) · ${modeName}`
+  }, [source, mode, combineMode, singlePlayer])
+
   const handleGuessChar = useCallback(
     (rawChar) => {
       if (status !== 'playing' || !targetItem) return
@@ -344,12 +362,11 @@ function Hangman({ player1, player2, combineMode, includePlanning, versus }) {
           nextGuessed.includes(letter)
         )
         if (allFound) {
+          const livesRemaining = MAX_LIVES - wrongGuesses
+          const earnedPoints = livesRemaining * POINTS_PER_REMAINING_LIFE
+
           if (versus?.enabled) {
-            const livesRemaining = MAX_LIVES - wrongGuesses
-            versus.onAwardPoints(
-              versus.currentTurn,
-              livesRemaining * POINTS_PER_REMAINING_LIFE
-            )
+            versus.onAwardPoints(versus.currentTurn, earnedPoints)
           } else {
             const nextStreak = stats.streak + 1
             saveStats({
@@ -357,6 +374,12 @@ function Hangman({ player1, player2, combineMode, includePlanning, versus }) {
               won: stats.won + 1,
               streak: nextStreak,
               bestStreak: Math.max(stats.bestStreak, nextStreak),
+            })
+            onSaveScore?.({
+              gameId: 'hangman',
+              modeLabel: getModeLabel(),
+              score: earnedPoints,
+              details: { livesLeft: livesRemaining, target: targetItem.name },
             })
           }
           setStatus('won')
@@ -376,7 +399,17 @@ function Hangman({ player1, player2, combineMode, includePlanning, versus }) {
         }
       }
     },
-    [status, targetItem, guessedChars, wrongGuesses, stats, saveStats, versus]
+    [
+      status,
+      targetItem,
+      guessedChars,
+      wrongGuesses,
+      stats,
+      saveStats,
+      versus,
+      onSaveScore,
+      getModeLabel,
+    ]
   )
 
   useEffect(() => {
@@ -483,12 +516,11 @@ function Hangman({ player1, player2, combineMode, includePlanning, versus }) {
     )
 
     if (allFound) {
+      const livesRemaining = MAX_LIVES - nextWrong
+      const earnedPoints = livesRemaining * POINTS_PER_REMAINING_LIFE
+
       if (versus?.enabled) {
-        const livesRemaining = MAX_LIVES - nextWrong
-        versus.onAwardPoints(
-          versus.currentTurn,
-          livesRemaining * POINTS_PER_REMAINING_LIFE
-        )
+        versus.onAwardPoints(versus.currentTurn, earnedPoints)
       } else {
         const nextStreak = stats.streak + 1
         saveStats({
@@ -496,6 +528,12 @@ function Hangman({ player1, player2, combineMode, includePlanning, versus }) {
           won: stats.won + 1,
           streak: nextStreak,
           bestStreak: Math.max(stats.bestStreak, nextStreak),
+        })
+        onSaveScore?.({
+          gameId: 'hangman',
+          modeLabel: getModeLabel(),
+          score: earnedPoints,
+          details: { livesLeft: livesRemaining, target: targetItem.name },
         })
       }
       setStatus('won')
@@ -567,7 +605,7 @@ function Hangman({ player1, player2, combineMode, includePlanning, versus }) {
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            🌍 Global (Top 200)
+            🌍 Global (Top 300)
           </button>
           <button
             onClick={() => handleSelectSource('user')}
@@ -876,7 +914,7 @@ function Hangman({ player1, player2, combineMode, includePlanning, versus }) {
                       }! (+${earnedVersusPoints} pts)`
                     : `¡Salvado! Lo adivinaste con ${livesLeft} ${
                         livesLeft === 1 ? 'vida restante' : 'vidas restantes'
-                      }`
+                      } (+${earnedVersusPoints} pts)`
                   : versus?.enabled
                     ? `¡Oh no! 0 pts para @${activePlayer?.name}.`
                     : '¡Oh no! Te quedaste sin vidas'}

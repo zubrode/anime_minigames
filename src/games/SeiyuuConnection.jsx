@@ -67,7 +67,6 @@ function generateSeiyuuQuestion(dataset, usedPromptIds = []) {
     }
   }
 
-  // Respaldo por si un catálogo pequeño tuviera menos de 3 VAs distintos
   for (const candidate of wrongPool) {
     if (wrongOptions.length >= 3) break
     if (!wrongOptions.some((opt) => opt.id === candidate.id)) {
@@ -104,7 +103,7 @@ function loadSeiyuuDataset(
     return fetchUserSeiyuuDataset(singlePlayer.name, includePlanning)
   }
 
-  return fetchSeiyuuGlobalDataset(2)
+  return fetchSeiyuuGlobalDataset(3)
 }
 
 function SeiyuuConnection({
@@ -113,6 +112,7 @@ function SeiyuuConnection({
   combineMode,
   includePlanning,
   versus,
+  onSaveScore,
 }) {
   const isMultiplayerReady = Boolean(player1 && player2)
   const singlePlayer = player1 || player2
@@ -174,6 +174,16 @@ function SeiyuuConnection({
     }
   }, [source, player1, player2, combineMode, includePlanning])
 
+  function getModeLabel() {
+    if (source === 'multi') {
+      return `J1+J2 (${combineMode === 'common' ? 'En común' : 'Cualquiera'})`
+    }
+    if (source === 'user' && singlePlayer) {
+      return `Lista @${singlePlayer.name}`
+    }
+    return 'Global (Top 150 animes)'
+  }
+
   function handleRetry() {
     setLoading(true)
     setError(null)
@@ -227,6 +237,15 @@ function SeiyuuConnection({
           streak: nextStreak,
           bestStreak: Math.max(stats.bestStreak, nextStreak),
         })
+        onSaveScore?.({
+          gameId: 'seiyuu',
+          modeLabel: getModeLabel(),
+          score: VERSUS_POINTS_PER_HIT,
+          details: {
+            prompt: question.promptChar.name,
+            seiyuu: question.voiceActor.name,
+          },
+        })
       }
     } else if (!versus?.enabled) {
       saveStats({
@@ -269,7 +288,7 @@ function SeiyuuConnection({
               : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
           }`}
         >
-          🌍 Global (Top 100)
+          🌍 Global (Top 150 animes)
         </button>
 
         <button
@@ -463,7 +482,7 @@ function SeiyuuConnection({
                 {isCorrectAnswer
                   ? versus?.enabled
                     ? `¡Correcto! +${VERSUS_POINTS_PER_HIT} pts para @${activePlayer?.name}.`
-                    : '¡Correcto! Menudo oído tienes.'
+                    : `¡Correcto! (+${VERSUS_POINTS_PER_HIT} pts)`
                   : versus?.enabled
                     ? `¡Fallaste! 0 pts para @${activePlayer?.name}.`
                     : '¡Casi! Ese personaje tenía otra voz.'}

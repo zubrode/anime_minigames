@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import SearchAutocomplete from '../components/SearchAutocomplete'
 import {
   fetchHigherOrLowerPool,
   fetchMultiplayerCharactersPool,
@@ -32,48 +33,12 @@ function createRound(pool, excludeId = null) {
   const sourceList = candidates.length > 0 ? candidates : pool
   const character = sourceList[Math.floor(Math.random() * sourceList.length)]
 
-  // Elegimos un punto de enfoque cercano a la parte superior/central para no enfocar esquinas vacías
   const focalPoint = {
     x: 35 + Math.floor(Math.random() * 31),
     y: 20 + Math.floor(Math.random() * 31),
   }
 
   return { character, focalPoint }
-}
-
-function filterCharacterSuggestions(pool, searchQuery, guessedIds) {
-  const q = searchQuery.trim().toLowerCase()
-  if (!q) return []
-
-  const available = pool.filter((char) => !guessedIds.includes(char.id))
-
-  if (q.length === 1) {
-    return available
-      .filter((char) => char.name.toLowerCase().startsWith(q))
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .slice(0, 12)
-  }
-
-  const startsWithWord = (text) =>
-    text.split(/[\s:,\-!?()]+/).some((word) => word.startsWith(q))
-
-  const exactPrefix = []
-  const partialMatches = []
-
-  for (const char of available) {
-    const nameLower = char.name.toLowerCase()
-    if (nameLower.startsWith(q)) {
-      exactPrefix.push(char)
-    } else if (q.length === 2) {
-      if (startsWithWord(nameLower)) {
-        partialMatches.push(char)
-      }
-    } else if (nameLower.includes(q)) {
-      partialMatches.push(char)
-    }
-  }
-
-  return [...exactPrefix, ...partialMatches].slice(0, 12)
 }
 
 function loadZoomOutPool(
@@ -97,10 +62,17 @@ function loadZoomOutPool(
     return fetchUserCharactersPool(singlePlayer.name, includePlanning)
   }
 
-  return fetchHigherOrLowerPool('characters', 4)
+  return fetchHigherOrLowerPool('characters', 6)
 }
 
-function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
+function ZoomOut({
+  player1,
+  player2,
+  combineMode,
+  includePlanning,
+  versus,
+  onSaveScore,
+}) {
   const isMultiplayerReady = Boolean(player1 && player2)
   const singlePlayer = player1 || player2
 
@@ -110,7 +82,6 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
   const [pool, setPool] = useState([])
   const [round, setRound] = useState(null)
   const [attempts, setAttempts] = useState([])
-  const [searchQuery, setSearchQuery] = useState('')
   const [status, setStatus] = useState('playing')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -146,7 +117,6 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
         setPool(data)
         setRound(createRound(data))
         setAttempts([])
-        setSearchQuery('')
         setStatus('playing')
         setError(null)
         setLoading(false)
@@ -162,6 +132,16 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
     }
   }, [source, player1, player2, combineMode, includePlanning])
 
+  function getModeLabel() {
+    if (source === 'multi') {
+      return `J1+J2 (${combineMode === 'common' ? 'En común' : 'Cualquiera'})`
+    }
+    if (source === 'user' && singlePlayer) {
+      return `Lista @${singlePlayer.name}`
+    }
+    return 'Global (Top 300)'
+  }
+
   function handleRetry() {
     setLoading(true)
     setError(null)
@@ -171,7 +151,6 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
         setPool(data)
         setRound(createRound(data))
         setAttempts([])
-        setSearchQuery('')
         setStatus('playing')
         setLoading(false)
       })
@@ -189,7 +168,6 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
     setLoading(true)
     setError(null)
     setAttempts([])
-    setSearchQuery('')
     setStatus('playing')
     setSource(newSource)
   }
@@ -214,7 +192,6 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
     ]
 
     setAttempts(newAttempts)
-    setSearchQuery('')
 
     if (isCorrect) {
       const earnedPoints = (MAX_ATTEMPTS - attempts.length) * 10
@@ -228,6 +205,15 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
           streak: nextStreak,
           bestStreak: Math.max(stats.bestStreak, nextStreak),
           totalScore: stats.totalScore + earnedPoints,
+        })
+        onSaveScore?.({
+          gameId: 'zoom-out',
+          modeLabel: getModeLabel(),
+          score: earnedPoints,
+          details: {
+            attempts: newAttempts.length,
+            character: round.character.name,
+          },
         })
       }
       setStatus('won')
@@ -256,7 +242,6 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
     ]
 
     setAttempts(newAttempts)
-    setSearchQuery('')
 
     if (newAttempts.length >= MAX_ATTEMPTS) {
       if (!versus?.enabled) {
@@ -273,7 +258,6 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
   function handleNewRound() {
     setRound(createRound(pool, round?.character?.id))
     setAttempts([])
-    setSearchQuery('')
     setStatus('playing')
     if (versus?.enabled) {
       versus.onNextTurn()
@@ -288,8 +272,6 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
 
   const potentialPoints = (MAX_ATTEMPTS - currentLevelIndex) * 10
   const guessedIds = attempts.map((a) => a.id)
-  const suggestions = filterCharacterSuggestions(pool, searchQuery, guessedIds)
-  const hasQuery = searchQuery.trim().length > 0
 
   return (
     <div className="space-y-6">
@@ -306,7 +288,7 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
               : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
           }`}
         >
-          🌍 Global (Top 200)
+          🌍 Global (Top 300)
         </button>
 
         <button
@@ -402,7 +384,6 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
             </div>
           </div>
 
-          {/* Tarjeta de imagen con Zoom + Blur progresivo */}
           <div className="flex flex-col items-center">
             <div
               className={`w-72 sm:w-80 aspect-[3/4] rounded-2xl overflow-hidden border-2 bg-slate-900 shadow-2xl transition-colors ${
@@ -439,7 +420,6 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
             )}
           </div>
 
-          {/* Bolitas de intentos */}
           <div className="flex flex-col items-center gap-2">
             <div className="flex gap-2">
               {Array.from({ length: MAX_ATTEMPTS }).map((_, index) => {
@@ -474,21 +454,15 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
           </div>
 
           {status === 'playing' ? (
-            <div className="max-w-xl mx-auto relative">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && suggestions.length > 0) {
-                      e.preventDefault()
-                      handleGuessCharacter(suggestions[0])
-                    }
-                  }}
-                  placeholder="Escribe el nombre del personaje..."
-                  className="flex-1 px-4 py-3 rounded-xl bg-slate-900 border border-teal-500/40 text-white placeholder-slate-500 focus:outline-none focus:border-teal-400"
-                />
+            <SearchAutocomplete
+              key={round?.character?.id}
+              items={pool}
+              guessedIds={guessedIds}
+              mode="character"
+              theme="teal"
+              onSelect={handleGuessCharacter}
+              placeholder="Escribe el nombre del personaje..."
+              rightAction={
                 <button
                   type="button"
                   onClick={handleZoomOutStep}
@@ -496,37 +470,8 @@ function ZoomOut({ player1, player2, combineMode, includePlanning, versus }) {
                 >
                   🔍 Alejar zoom
                 </button>
-              </div>
-
-              {hasQuery && (
-                <div className="mt-2 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-72 overflow-y-auto">
-                  {suggestions.length > 0 ? (
-                    suggestions.map((char) => (
-                      <button
-                        key={char.id}
-                        type="button"
-                        onClick={() => handleGuessCharacter(char)}
-                        className="w-full text-left px-4 py-2.5 hover:bg-teal-600/20 border-b border-slate-800/80 last:border-b-0 transition cursor-pointer"
-                      >
-                        <p className="text-sm font-semibold text-white">
-                          {char.name}
-                        </p>
-                        {char.subtitle && (
-                          <p className="text-xs text-slate-400">
-                            {char.subtitle}
-                          </p>
-                        )}
-                      </button>
-                    ))
-                  ) : (
-                    <p className="px-4 py-3 text-xs text-slate-400">
-                      No se encontraron personajes con &ldquo;{searchQuery}&rdquo;
-                      en este catálogo.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
+              }
+            />
           ) : (
             <div
               className={`max-w-xl mx-auto rounded-2xl p-5 text-center border ${

@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import AuthGate from './components/AuthGate'
+import GamePreview from './components/GamePreview'
+import Leaderboard from './components/Leaderboard'
 import VersusBar from './components/VersusBar'
 import AniCard from './games/AniCard'
 import AnimeChain from './games/AnimeChain'
@@ -10,9 +13,17 @@ import Synopsis from './games/Synopsis'
 import TimeAttack from './games/TimeAttack'
 import ZoomOut from './games/ZoomOut'
 import {
+  clearAniListCache,
   fetchMultiplayerSummary,
   fetchUserProfile,
 } from './services/anilistApi'
+import {
+  fetchMyProfile,
+  isSupabaseConfigured,
+  logoutAccount,
+  saveGameScore,
+  supabase,
+} from './services/supabaseClient'
 
 const PLAYER1_STORAGE_KEY = 'anilist_user'
 const PLAYER2_STORAGE_KEY = 'anilist_player2'
@@ -122,7 +133,13 @@ function PlayerSlot({
 }
 
 function App() {
+  const [session, setSession] = useState(null)
+  const [accountProfile, setAccountProfile] = useState(null)
+  const [authLoading, setAuthLoading] = useState(isSupabaseConfigured)
+
   const [activeGame, setActiveGame] = useState(null)
+  const [cacheVersion, setCacheVersion] = useState(0)
+  const [cacheNotice, setCacheNotice] = useState(false)
   const [player1, setPlayer1] = useState(() =>
     readStoredJson(PLAYER1_STORAGE_KEY, null)
   )
@@ -144,7 +161,53 @@ function App() {
   const [summaryError, setSummaryError] = useState(null)
 
   useEffect(() => {
-    if (!player1 || !player2) return
+    if (!isSupabaseConfigured || !supabase) return
+
+    let isCancelled = false
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (isCancelled) return
+      const currentSession = data.session || null
+      setSession(currentSession)
+
+      if (currentSession?.user) {
+        try {
+          const profile = await fetchMyProfile(currentSession.user.id)
+          if (!isCancelled) setAccountProfile(profile)
+        } catch {
+          // Si falla la carga de perfil, permitimos seguir
+        }
+      }
+      if (!isCancelled) setAuthLoading(false)
+    })
+
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      async (_event, nextSession) => {
+        if (isCancelled) return
+        setSession(nextSession)
+
+        if (nextSession?.user) {
+          try {
+            const profile = await fetchMyProfile(nextSession.user.id)
+            if (!isCancelled) setAccountProfile(profile)
+          } catch {
+            if (!isCancelled) setAccountProfile(null)
+          }
+        } else {
+          setAccountProfile(null)
+          setActiveGame(null)
+        }
+      }
+    )
+
+    return () => {
+      isCancelled = true
+      authListener.subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!session || !player1 || !player2) return
 
     let isCancelled = false
 
@@ -164,7 +227,70 @@ function App() {
     return () => {
       isCancelled = true
     }
-  }, [player1, player2, includePlanning])
+  }, [session, player1, player2, includePlanning, cacheVersion])
+
+  if (!isSupabaseConfigured) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
+        <div className="max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl p-6 text-center space-y-3">
+          <h1 className="text-xl font-bold text-amber-300">
+            Falta configurar .env.local
+          </h1>
+          <p className="text-sm text-slate-300">
+            Crea el archivo <code>.env.local</code> en la raíz con{' '}
+            <code>VITE_SUPABASE_URL</code> y{' '}
+            <code>VITE_SUPABASE_ANON_KEY</code> y reinicia{' '}
+            <code>npm run dev</code>.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center p-6">
+        Comprobando sesión...
+      </div>
+    )
+  }
+
+  if (!session) {
+    return <AuthGate />
+  }
+
+  async function handleSaveScore({
+    rowId = null,
+    gameId,
+    modeLabel,
+    score,
+    details = {},
+  }) {
+    if (!session?.user?.id || !score || score <= 0) return rowId
+    try {
+      return await saveGameScore({
+        rowId,
+        userId: session.user.id,
+        gameId,
+        modeLabel,
+        score,
+        details,
+      })
+    } catch {
+      return rowId
+    }
+  }
+
+  function handleClearCache() {
+    clearAniListCache()
+    setCacheVersion((prev) => prev + 1)
+    setCacheNotice(true)
+    if (player1 && player2) {
+      setSummary(null)
+      setSummaryError(null)
+    }
+    setTimeout(() => setCacheNotice(false), 2500)
+  }
 
   function handleConnectPlayer1(profile) {
     setPlayer1(profile)
@@ -250,7 +376,7 @@ function App() {
       : summary.unionCount
     : null
 
-  const playersKey = `${player1 ? player1.name : 'none'}-${player2 ? player2.name : 'none'}`
+  const playersKey = `${player1 ? player1.name : 'none'}-${player2 ? player2.name : 'none'}-${cacheVersion}`
 
   const versusConfig = {
     enabled: isVersusEnabled,
@@ -262,26 +388,78 @@ function App() {
     onNextTurn: handleNextTurn,
   }
 
+  const displayAccountName =
+    accountProfile?.username ||
+    session.user?.user_metadata?.username ||
+    'Jugador'
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 md:p-10">
       <div className="max-w-5xl mx-auto">
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3 sm:px-5 mb-4 flex flex-col lg:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <header className="text-center mb-5 relative">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <button
-              onClick={() => setActiveGame(null)}
-              className="text-sm font-semibold text-slate-200 hover:text-white flex items-center gap-2 cursor-pointer"
+              onClick={() =>
+                setActiveGame(activeGame === 'leaderboard' ? null : 'leaderboard')
+              }
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                activeGame === 'leaderboard'
+                  ? 'bg-amber-500 text-slate-950 border-amber-400'
+                  : 'bg-slate-900 hover:bg-slate-800 text-amber-300 border-amber-500/30'
+              }`}
             >
-              <span className="text-indigo-400">◆</span> Anime Minigames
+              {activeGame === 'leaderboard'
+                ? '← Volver a Minijuegos'
+                : '🏆 Ranking Histórico'}
             </button>
 
-            {activeGame && (
+            <div className="inline-flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs">
+              <span className="text-emerald-400">●</span>
+              <span className="text-slate-300">
+                Cuenta:{' '}
+                <strong className="text-white">{displayAccountName}</strong>
+              </span>
+              <button
+                onClick={logoutAccount}
+                className="ml-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-200 transition cursor-pointer"
+              >
+                Cerrar sesión
+              </button>
+            </div>
+          </div>
+
+          <button
+            onClick={() => setActiveGame(null)}
+            className="cursor-pointer group"
+          >
+            <h1 className="text-4xl sm:text-5xl md:text-6xl font-black tracking-tight leading-tight pb-2 text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-purple-300 to-fuchsia-400 group-hover:opacity-90 transition">
+              Anime Minigames
+            </h1>
+          </button>
+        </header>
+
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3 sm:px-5 mb-4 flex flex-col lg:flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            {activeGame && activeGame !== 'leaderboard' ? (
               <button
                 onClick={() => setActiveGame(null)}
-                className="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 transition cursor-pointer"
               >
-                ← Menú
+                ← Volver al menú
               </button>
+            ) : (
+              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                👤 Jugadores AniList
+              </span>
             )}
+
+            <button
+              onClick={handleClearCache}
+              title="Limpia la caché de AniList si has añadido animes recientes a tu lista"
+              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-950/70 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 transition cursor-pointer"
+            >
+              {cacheNotice ? '✓ Actualizada' : '🔄 Refrescar datos'}
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3">
@@ -423,45 +601,51 @@ function App() {
           </div>
         )}
 
-        {activeGame !== null && isVersusEnabled && (
-          <VersusBar
-            player1={player1}
-            player2={player2}
-            currentTurn={currentTurn}
-            scores={versusScores}
-            onToggleTurn={handleNextTurn}
-            onResetScores={handleResetVersus}
-          />
+        {activeGame !== null &&
+          activeGame !== 'leaderboard' &&
+          isVersusEnabled && (
+            <VersusBar
+              player1={player1}
+              player2={player2}
+              currentTurn={currentTurn}
+              scores={versusScores}
+              onToggleTurn={handleNextTurn}
+              onResetScores={handleResetVersus}
+            />
+          )}
+
+        {activeGame === 'leaderboard' && (
+          <Leaderboard currentUserId={session.user.id} />
         )}
 
         {activeGame === null && (
           <div>
-            <header className="text-center mb-10 mt-4">
+            <div className="text-center mb-8 mt-4">
               <span className="inline-block px-3 py-1 text-xs font-semibold tracking-wider uppercase rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 mb-3">
                 Centro de Minijuegos
               </span>
-              <h1 className="text-3xl md:text-5xl font-extrabold text-white mb-3">
+              <h2 className="text-3xl md:text-4xl font-extrabold text-white mb-2">
                 Elige tu desafío anime
-              </h1>
+              </h2>
               <p className="text-slate-400 text-sm max-w-xl mx-auto">
                 Pon a prueba tus conocimientos con datos en tiempo real de
-                AniList. Conecta a J1 y J2 arriba para competir por turnos con
-                vuestras listas.
+                AniList. Tus puntuaciones individuales se guardan en el{' '}
+                <strong className="text-amber-300">Ranking Histórico</strong>.
               </p>
-            </header>
+            </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               <div className="bg-slate-900 border border-slate-800 hover:border-indigo-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-3xl">⚖️</span>
-                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                  <GamePreview gameId="higher-or-lower" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>⚖️</span> Higher or Lower
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 shrink-0">
                       1P / 2P
                     </span>
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">
-                    Higher or Lower
-                  </h2>
                   <p className="text-slate-400 text-xs mb-5">
                     Compara personajes o animes y adivina cuál tiene más
                     favoritos o popularidad en AniList.
@@ -477,15 +661,15 @@ function App() {
 
               <div className="bg-slate-900 border border-slate-800 hover:border-purple-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-3xl">🃏</span>
-                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                  <GamePreview gameId="anicard" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🃏</span> AniCard
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30 shrink-0">
                       10 Pistas
                     </span>
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">
-                    AniCard
-                  </h2>
                   <p className="text-slate-400 text-xs mb-5">
                     Adivina el anime oculto en 10 intentos con iniciales,
                     estudio, puntuación, etiquetas y portada.
@@ -501,15 +685,15 @@ function App() {
 
               <div className="bg-slate-900 border border-slate-800 hover:border-rose-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-3xl">🪢</span>
-                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                  <GamePreview gameId="hangman" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🪢</span> Ahorcado Anime
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 shrink-0">
                       5 Vidas
                     </span>
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">
-                    Ahorcado Anime
-                  </h2>
                   <p className="text-slate-400 text-xs mb-5">
                     Descubre letra a letra el nombre del personaje o anime
                     oculto antes de quedarte sin 5 vidas.
@@ -525,15 +709,15 @@ function App() {
 
               <div className="bg-slate-900 border border-slate-800 hover:border-sky-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-3xl">🎙️</span>
-                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                  <GamePreview gameId="seiyuu" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🎙️</span> Seiyuu Connection
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 shrink-0">
                       4 Opciones
                     </span>
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">
-                    Seiyuu Connection
-                  </h2>
                   <p className="text-slate-400 text-xs mb-5">
                     Adivina cuál de los 4 personajes comparte el mismo actor de
                     voz japonés.
@@ -549,15 +733,15 @@ function App() {
 
               <div className="bg-slate-900 border border-slate-800 hover:border-teal-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-3xl">🔍</span>
-                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30">
+                  <GamePreview gameId="zoom-out" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🔍</span> Zoom Out
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30 shrink-0">
                       6 Intentos
                     </span>
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">
-                    Zoom Out
-                  </h2>
                   <p className="text-slate-400 text-xs mb-5">
                     Reconoce al personaje a partir de una imagen ampliada y
                     borrosa que se aclara con cada fallo.
@@ -573,15 +757,15 @@ function App() {
 
               <div className="bg-slate-900 border border-slate-800 hover:border-amber-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-3xl">⚡</span>
-                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                  <GamePreview gameId="time-attack" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>⚡</span> Time Attack
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
                       60s Blitz
                     </span>
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">
-                    Time Attack
-                  </h2>
                   <p className="text-slate-400 text-xs mb-5">
                     Contrarreloj de 60s con ratón, 1-4 o flechas para
                     multiplicar tu combo hasta ×3.
@@ -597,15 +781,15 @@ function App() {
 
               <div className="bg-slate-900 border border-slate-800 hover:border-cyan-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-3xl">📖</span>
-                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                  <GamePreview gameId="synopsis" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>📖</span> Sinopsis
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0">
                       5 Intentos
                     </span>
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">
-                    Sinopsis
-                  </h2>
                   <p className="text-slate-400 text-xs mb-5">
                     Adivina el anime con su descripción tapada al 80% y pista de
                     palabra a elegir.
@@ -621,15 +805,15 @@ function App() {
 
               <div className="bg-slate-900 border border-slate-800 hover:border-violet-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-3xl">🔗</span>
-                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                  <GamePreview gameId="anime-chain" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🔗</span> Anime Chain
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30 shrink-0">
                       5 Enlaces
                     </span>
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">
-                    Anime Chain
-                  </h2>
                   <p className="text-slate-400 text-xs mb-5">
                     Enlaza 5 animes seguidos cumpliendo la categoría aleatoria
                     sin cometer ni un fallo.
@@ -645,15 +829,15 @@ function App() {
 
               <div className="bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-3xl">🟩</span>
-                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                      ¡Nuevo! · 8 Intentos
+                  <GamePreview gameId="aniwordle" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🟩</span> AniWordle
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                      8 Intentos
                     </span>
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">
-                    AniWordle
-                  </h2>
                   <p className="text-slate-400 text-xs mb-5">
                     Compara estudio, fuente, géneros, año, episodios y nota con
                     colores y flechas hasta acertar.
@@ -673,9 +857,9 @@ function App() {
         {activeGame === 'higher-or-lower' && (
           <div>
             <header className="text-center mb-8">
-              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-                Higher or Lower: Popularidad Anime
-              </h1>
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                ⚖️ Higher or Lower: Popularidad Anime
+              </h2>
               <p className="text-slate-400 text-sm">
                 ¿Qué personaje o anime es más popular en AniList?
               </p>
@@ -687,6 +871,7 @@ function App() {
               combineMode={combineMode}
               includePlanning={includePlanning}
               versus={versusConfig}
+              onSaveScore={handleSaveScore}
             />
           </div>
         )}
@@ -694,9 +879,9 @@ function App() {
         {activeGame === 'anicard' && (
           <div>
             <header className="text-center mb-8">
-              <h1 className="text-3xl md:text-4xl font-extrabold tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-lime-300 via-purple-300 to-indigo-300 mb-2">
-                ANICARD
-              </h1>
+              <h2 className="text-2xl md:text-3xl font-extrabold tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-lime-300 via-purple-300 to-indigo-300 mb-1">
+                🃏 ANICARD
+              </h2>
               <p className="text-slate-400 text-sm">
                 Adivina el anime con 10 pistas progresivas
               </p>
@@ -708,6 +893,7 @@ function App() {
               combineMode={combineMode}
               includePlanning={includePlanning}
               versus={versusConfig}
+              onSaveScore={handleSaveScore}
             />
           </div>
         )}
@@ -715,9 +901,9 @@ function App() {
         {activeGame === 'hangman' && (
           <div>
             <header className="text-center mb-8">
-              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-                Ahorcado Anime
-              </h1>
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🪢 Ahorcado Anime
+              </h2>
               <p className="text-slate-400 text-sm">
                 Adivina el personaje o anime letra a letra con 5 vidas
               </p>
@@ -729,6 +915,7 @@ function App() {
               combineMode={combineMode}
               includePlanning={includePlanning}
               versus={versusConfig}
+              onSaveScore={handleSaveScore}
             />
           </div>
         )}
@@ -736,9 +923,9 @@ function App() {
         {activeGame === 'seiyuu' && (
           <div>
             <header className="text-center mb-8">
-              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-                Seiyuu Connection
-              </h1>
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🎙️ Seiyuu Connection
+              </h2>
               <p className="text-slate-400 text-sm">
                 Adivina qué personaje comparte actor de voz japonés
               </p>
@@ -750,6 +937,7 @@ function App() {
               combineMode={combineMode}
               includePlanning={includePlanning}
               versus={versusConfig}
+              onSaveScore={handleSaveScore}
             />
           </div>
         )}
@@ -757,9 +945,9 @@ function App() {
         {activeGame === 'zoom-out' && (
           <div>
             <header className="text-center mb-8">
-              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-                Zoom Out
-              </h1>
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🔍 Zoom Out
+              </h2>
               <p className="text-slate-400 text-sm">
                 Reconoce al personaje mientras se aleja y aclara la imagen
               </p>
@@ -771,6 +959,7 @@ function App() {
               combineMode={combineMode}
               includePlanning={includePlanning}
               versus={versusConfig}
+              onSaveScore={handleSaveScore}
             />
           </div>
         )}
@@ -778,11 +967,12 @@ function App() {
         {activeGame === 'time-attack' && (
           <div>
             <header className="text-center mb-8">
-              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-                Time Attack · 60s
-              </h1>
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                ⚡ Time Attack · 60s
+              </h2>
               <p className="text-slate-400 text-sm">
-                Adivina el anime de cada personaje antes de que se acabe el tiempo
+                Adivina el anime de cada personaje antes de que se acabe el
+                tiempo
               </p>
             </header>
             <TimeAttack
@@ -792,17 +982,16 @@ function App() {
               combineMode={combineMode}
               includePlanning={includePlanning}
               versus={versusConfig}
+              onSaveScore={handleSaveScore}
             />
           </div>
         )}
 
         {activeGame === 'synopsis' && (
           <div>
-            <header className="text-center mb-8">
-              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-                Sinopsis
-              </h1>
-              <p className="text-slate-400 text-sm">
+            <header className="text-2xl md:text-3xl text-center mb-8 font-bold text-white">
+              <h2>📖 Sinopsis</h2>
+              <p className="text-slate-400 text-sm font-normal mt-1">
                 Descubre el anime oculto tras su descripción censurada
               </p>
             </header>
@@ -813,6 +1002,7 @@ function App() {
               combineMode={combineMode}
               includePlanning={includePlanning}
               versus={versusConfig}
+              onSaveScore={handleSaveScore}
             />
           </div>
         )}
@@ -820,9 +1010,9 @@ function App() {
         {activeGame === 'anime-chain' && (
           <div>
             <header className="text-center mb-8">
-              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-                Anime Chain
-              </h1>
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🔗 Anime Chain
+              </h2>
               <p className="text-slate-400 text-sm">
                 Enlaza 5 animes consecutivos según la categoría de cada eslabón
               </p>
@@ -834,6 +1024,7 @@ function App() {
               combineMode={combineMode}
               includePlanning={includePlanning}
               versus={versusConfig}
+              onSaveScore={handleSaveScore}
             />
           </div>
         )}
@@ -841,9 +1032,9 @@ function App() {
         {activeGame === 'aniwordle' && (
           <div>
             <header className="text-center mb-8">
-              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-                AniWordle
-              </h1>
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🟩 AniWordle
+              </h2>
               <p className="text-slate-400 text-sm">
                 Adivina el anime secreto comparando sus atributos
               </p>
@@ -855,6 +1046,7 @@ function App() {
               combineMode={combineMode}
               includePlanning={includePlanning}
               versus={versusConfig}
+              onSaveScore={handleSaveScore}
             />
           </div>
         )}

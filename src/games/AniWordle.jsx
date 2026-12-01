@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import SearchAutocomplete from '../components/SearchAutocomplete'
 import {
   fetchAniCardPool,
   fetchMultiplayerAniCardPool,
@@ -51,7 +52,11 @@ function pickSecretAnime(validPool, excludeId = null) {
 }
 
 function compareExactText(guessVal, secretVal) {
-  if (guessVal === secretVal && guessVal !== 'Desconocido' && guessVal !== 'Desconocida') {
+  if (
+    guessVal === secretVal &&
+    guessVal !== 'Desconocido' &&
+    guessVal !== 'Desconocida'
+  ) {
     return 'exact'
   }
   return 'none'
@@ -100,52 +105,6 @@ function getCellClass(status) {
   return 'bg-rose-950/50 border-rose-700/50 text-rose-200'
 }
 
-function filterAnimeSuggestions(pool, searchQuery, guessedIds) {
-  const q = searchQuery.trim().toLowerCase()
-  if (!q) return []
-
-  const available = pool.filter((anime) => !guessedIds.includes(anime.id))
-
-  if (q.length === 1) {
-    return available
-      .filter((anime) => {
-        const romaji = anime.title.romaji?.toLowerCase() || ''
-        const english = anime.title.english?.toLowerCase() || ''
-        return romaji.startsWith(q) || english.startsWith(q)
-      })
-      .sort((a, b) => a.title.romaji.localeCompare(b.title.romaji))
-      .slice(0, 12)
-  }
-
-  const startsWithWord = (text) =>
-    text.split(/[\s:,\-!?()]+/).some((word) => word.startsWith(q))
-
-  const exactPrefixMatches = []
-  const wordOrPartialMatches = []
-
-  for (const anime of available) {
-    const romaji = anime.title.romaji?.toLowerCase() || ''
-    const english = anime.title.english?.toLowerCase() || ''
-    const synonyms = (anime.synonyms || []).map((s) => s.toLowerCase())
-
-    if (romaji.startsWith(q) || english.startsWith(q)) {
-      exactPrefixMatches.push(anime)
-    } else if (q.length === 2) {
-      if (startsWithWord(romaji) || startsWithWord(english)) {
-        wordOrPartialMatches.push(anime)
-      }
-    } else if (
-      romaji.includes(q) ||
-      english.includes(q) ||
-      synonyms.some((syn) => syn.includes(q))
-    ) {
-      wordOrPartialMatches.push(anime)
-    }
-  }
-
-  return [...exactPrefixMatches, ...wordOrPartialMatches].slice(0, 12)
-}
-
 async function loadAniWordlePools(
   source,
   player1,
@@ -166,7 +125,7 @@ async function loadAniWordlePools(
     if (source === 'user' && singlePlayer) {
       rawPool = await fetchUserAniCardPool(singlePlayer.name, includePlanning)
     } else {
-      rawPool = await fetchAniCardPool(4)
+      rawPool = await fetchAniCardPool(6)
     }
   }
 
@@ -186,6 +145,7 @@ function AniWordle({
   combineMode,
   includePlanning,
   versus,
+  onSaveScore,
 }) {
   const isMultiplayerReady = Boolean(player1 && player2)
   const singlePlayer = player1 || player2
@@ -197,7 +157,6 @@ function AniWordle({
   const [validTargets, setValidTargets] = useState([])
   const [secretAnime, setSecretAnime] = useState(null)
   const [guesses, setGuesses] = useState([])
-  const [searchQuery, setSearchQuery] = useState('')
   const [status, setStatus] = useState('playing')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -234,7 +193,6 @@ function AniWordle({
         setValidTargets(data.validTargets)
         setSecretAnime(pickSecretAnime(data.validTargets))
         setGuesses([])
-        setSearchQuery('')
         setStatus('playing')
         setError(null)
         setLoading(false)
@@ -250,6 +208,16 @@ function AniWordle({
     }
   }, [source, player1, player2, combineMode, includePlanning])
 
+  function getModeLabel() {
+    if (source === 'multi') {
+      return `J1+J2 (${combineMode === 'common' ? 'En común' : 'Cualquiera'})`
+    }
+    if (source === 'user' && singlePlayer) {
+      return `Lista @${singlePlayer.name}`
+    }
+    return 'Global (Top 300)'
+  }
+
   function handleRetry() {
     setLoading(true)
     setError(null)
@@ -260,7 +228,6 @@ function AniWordle({
         setValidTargets(data.validTargets)
         setSecretAnime(pickSecretAnime(data.validTargets))
         setGuesses([])
-        setSearchQuery('')
         setStatus('playing')
         setLoading(false)
       })
@@ -278,7 +245,6 @@ function AniWordle({
     setLoading(true)
     setError(null)
     setGuesses([])
-    setSearchQuery('')
     setStatus('playing')
     setSource(newSource)
   }
@@ -296,7 +262,6 @@ function AniWordle({
     const isCorrect = anime.id === secretAnime.id
 
     setGuesses(nextGuesses)
-    setSearchQuery('')
 
     if (isCorrect) {
       const earnedPoints = Math.max(30, 100 - (nextGuesses.length - 1) * 10)
@@ -310,6 +275,15 @@ function AniWordle({
           streak: nextStreak,
           bestStreak: Math.max(stats.bestStreak, nextStreak),
           totalScore: stats.totalScore + earnedPoints,
+        })
+        onSaveScore?.({
+          gameId: 'aniwordle',
+          modeLabel: getModeLabel(),
+          score: earnedPoints,
+          details: {
+            attempts: nextGuesses.length,
+            anime: secretAnime.title.romaji,
+          },
         })
       }
       setStatus('won')
@@ -334,14 +308,12 @@ function AniWordle({
         streak: 0,
       })
     }
-    setSearchQuery('')
     setStatus('lost')
   }
 
   function handleNewRound() {
     setSecretAnime(pickSecretAnime(validTargets, secretAnime?.id))
     setGuesses([])
-    setSearchQuery('')
     setStatus('playing')
     if (versus?.enabled) {
       versus.onNextTurn()
@@ -351,8 +323,6 @@ function AniWordle({
   const isGameOver = status !== 'playing'
   const potentialPoints = Math.max(30, 100 - guesses.length * 10)
   const guessedIds = guesses.map((g) => g.id)
-  const suggestions = filterAnimeSuggestions(searchPool, searchQuery, guessedIds)
-  const hasQuery = searchQuery.trim().length > 0
 
   return (
     <div className="space-y-6">
@@ -369,7 +339,7 @@ function AniWordle({
               : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
           }`}
         >
-          🌍 Global (Top 200)
+          🌍 Global (Top 300)
         </button>
 
         <button
@@ -425,7 +395,6 @@ function AniWordle({
         </div>
       ) : (
         <>
-          {/* Marcadores */}
           <div className="flex flex-wrap items-center justify-center gap-3">
             <div className="px-4 py-2 rounded-xl bg-slate-900 border border-emerald-500/30 text-sm">
               Intento{' '}
@@ -466,28 +435,21 @@ function AniWordle({
             </div>
           </div>
 
-          {/* Buscador (cuando está jugando) */}
           {status === 'playing' && (
-            <div className="max-w-xl mx-auto relative">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && suggestions.length > 0) {
-                      e.preventDefault()
-                      handleGuessAnime(suggestions[0])
-                    }
-                  }}
-                  placeholder={
-                    versus?.enabled
-                      ? `Turno de @${activePlayer?.name}: escribe un anime...`
-                      : 'Escribe un anime para comparar atributos...'
-                  }
-                  className="flex-1 px-4 py-3 rounded-xl bg-slate-900 border border-emerald-500/40 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
-                />
-                {guesses.length > 0 && (
+            <SearchAutocomplete
+              key={secretAnime?.id}
+              items={searchPool}
+              guessedIds={guessedIds}
+              mode="anime"
+              theme="emerald"
+              onSelect={handleGuessAnime}
+              placeholder={
+                versus?.enabled
+                  ? `Turno de @${activePlayer?.name}: escribe un anime...`
+                  : 'Escribe un anime para comparar atributos...'
+              }
+              rightAction={
+                guesses.length > 0 ? (
                   <button
                     type="button"
                     onClick={handleGiveUp}
@@ -495,42 +457,11 @@ function AniWordle({
                   >
                     Rendirse
                   </button>
-                )}
-              </div>
-
-              {hasQuery && (
-                <div className="mt-2 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-72 overflow-y-auto relative z-20">
-                  {suggestions.length > 0 ? (
-                    suggestions.map((anime) => (
-                      <button
-                        key={anime.id}
-                        type="button"
-                        onClick={() => handleGuessAnime(anime)}
-                        className="w-full text-left px-4 py-2.5 hover:bg-emerald-600/20 border-b border-slate-800/80 last:border-b-0 transition cursor-pointer"
-                      >
-                        <p className="text-sm font-semibold text-white">
-                          {anime.title.romaji}
-                        </p>
-                        {anime.title.english &&
-                          anime.title.english !== anime.title.romaji && (
-                            <p className="text-xs text-slate-400">
-                              {anime.title.english}
-                            </p>
-                          )}
-                      </button>
-                    ))
-                  ) : (
-                    <p className="px-4 py-3 text-xs text-slate-400">
-                      No se encontraron animes con &ldquo;{searchQuery}&rdquo;
-                      en este catálogo.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
+                ) : null
+              }
+            />
           )}
 
-          {/* Leyenda de colores */}
           <div className="flex flex-wrap justify-center gap-4 text-xs text-slate-400">
             <span>🟩 Exacto</span>
             <span>🟨 Parcial / Cerca (±2 años, ±5 eps, ±3 nota)</span>
@@ -538,7 +469,6 @@ function AniWordle({
             <span>⬆️ / ⬇️ El secreto es mayor / menor</span>
           </div>
 
-          {/* Resultado final */}
           {isGameOver && (
             <div
               className={`max-w-xl mx-auto rounded-2xl p-5 text-center border ${
@@ -591,11 +521,9 @@ function AniWordle({
             </div>
           )}
 
-          {/* Tabla comparadora */}
           {guesses.length > 0 && (
             <div className="overflow-x-auto pb-2">
               <div className="min-w-[740px] space-y-2">
-                {/* Cabeceras de columnas */}
                 <div className="grid grid-cols-7 gap-2 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 text-center">
                   <div>Anime</div>
                   <div>Estudio</div>
@@ -606,7 +534,6 @@ function AniWordle({
                   <div>Nota</div>
                 </div>
 
-                {/* Filas de intentos (el más reciente arriba) */}
                 {guesses.map((guess) => {
                   const guessStudio = getMainStudio(guess)
                   const secretStudio = getMainStudio(secretAnime)
@@ -646,7 +573,6 @@ function AniWordle({
                       key={guess.id}
                       className="grid grid-cols-7 gap-2 items-stretch"
                     >
-                      {/* Anime */}
                       <div className="rounded-xl p-2 bg-slate-900 border border-slate-700 flex flex-col items-center justify-center text-center">
                         <img
                           src={guess.coverImage.large}
@@ -658,7 +584,6 @@ function AniWordle({
                         </span>
                       </div>
 
-                      {/* Estudio */}
                       <div
                         className={`rounded-xl p-2 border flex items-center justify-center text-center text-xs font-bold ${getCellClass(
                           studioMatch
@@ -667,7 +592,6 @@ function AniWordle({
                         <span className="line-clamp-3">{guessStudio}</span>
                       </div>
 
-                      {/* Fuente */}
                       <div
                         className={`rounded-xl p-2 border flex items-center justify-center text-center text-xs font-bold ${getCellClass(
                           sourceMatch
@@ -676,7 +600,6 @@ function AniWordle({
                         {formatSource(guess.source)}
                       </div>
 
-                      {/* Géneros */}
                       <div
                         className={`rounded-xl p-2 border flex items-center justify-center text-center text-[11px] font-semibold ${getCellClass(
                           genresMatch
@@ -687,7 +610,6 @@ function AniWordle({
                         </span>
                       </div>
 
-                      {/* Año */}
                       <div
                         className={`rounded-xl p-2 border flex flex-col items-center justify-center text-center text-sm font-extrabold ${getCellClass(
                           yearComp.status
@@ -701,7 +623,6 @@ function AniWordle({
                         )}
                       </div>
 
-                      {/* Episodios */}
                       <div
                         className={`rounded-xl p-2 border flex flex-col items-center justify-center text-center text-sm font-extrabold ${getCellClass(
                           epsComp.status
@@ -715,7 +636,6 @@ function AniWordle({
                         )}
                       </div>
 
-                      {/* Nota */}
                       <div
                         className={`rounded-xl p-2 border flex flex-col items-center justify-center text-center text-sm font-extrabold ${getCellClass(
                           scoreComp.status

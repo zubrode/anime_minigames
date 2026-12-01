@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import SearchAutocomplete from '../components/SearchAutocomplete'
 import {
   fetchAniCardPool,
   fetchMultiplayerAniCardPool,
@@ -107,52 +108,6 @@ function pickRandomAnime(pool, excludeId = null) {
   return candidates[index]
 }
 
-function filterAnimeSuggestions(pool, searchQuery, guessedIds) {
-  const q = searchQuery.trim().toLowerCase()
-  if (!q) return []
-
-  const available = pool.filter((anime) => !guessedIds.includes(anime.id))
-
-  if (q.length === 1) {
-    return available
-      .filter((anime) => {
-        const romaji = anime.title.romaji?.toLowerCase() || ''
-        const english = anime.title.english?.toLowerCase() || ''
-        return romaji.startsWith(q) || english.startsWith(q)
-      })
-      .sort((a, b) => a.title.romaji.localeCompare(b.title.romaji))
-      .slice(0, 12)
-  }
-
-  const startsWithWord = (text) =>
-    text.split(/[\s:,\-!?()]+/).some((word) => word.startsWith(q))
-
-  const exactPrefixMatches = []
-  const wordOrPartialMatches = []
-
-  for (const anime of available) {
-    const romaji = anime.title.romaji?.toLowerCase() || ''
-    const english = anime.title.english?.toLowerCase() || ''
-    const synonyms = (anime.synonyms || []).map((s) => s.toLowerCase())
-
-    if (romaji.startsWith(q) || english.startsWith(q)) {
-      exactPrefixMatches.push(anime)
-    } else if (q.length === 2) {
-      if (startsWithWord(romaji) || startsWithWord(english)) {
-        wordOrPartialMatches.push(anime)
-      }
-    } else if (
-      romaji.includes(q) ||
-      english.includes(q) ||
-      synonyms.some((syn) => syn.includes(q))
-    ) {
-      wordOrPartialMatches.push(anime)
-    }
-  }
-
-  return [...exactPrefixMatches, ...wordOrPartialMatches].slice(0, 12)
-}
-
 function loadAniCardPool(
   source,
   player1,
@@ -174,7 +129,7 @@ function loadAniCardPool(
     return fetchUserAniCardPool(singlePlayer.name, includePlanning)
   }
 
-  return fetchAniCardPool(4)
+  return fetchAniCardPool(6)
 }
 
 function ClueBox({ number, label, unlocked, highlight = false, children }) {
@@ -209,7 +164,14 @@ function ClueBox({ number, label, unlocked, highlight = false, children }) {
   )
 }
 
-function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
+function AniCard({
+  player1,
+  player2,
+  combineMode,
+  includePlanning,
+  versus,
+  onSaveScore,
+}) {
   const isMultiplayerReady = Boolean(player1 && player2)
   const singlePlayer = player1 || player2
 
@@ -220,7 +182,6 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
   const [secretAnime, setSecretAnime] = useState(null)
   const [revealedCount, setRevealedCount] = useState(1)
   const [attempts, setAttempts] = useState([])
-  const [searchQuery, setSearchQuery] = useState('')
   const [status, setStatus] = useState('playing')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -257,7 +218,6 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
         setSecretAnime(pickRandomAnime(data))
         setRevealedCount(1)
         setAttempts([])
-        setSearchQuery('')
         setStatus('playing')
         setError(null)
         setLoading(false)
@@ -273,6 +233,16 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
     }
   }, [source, player1, player2, combineMode, includePlanning])
 
+  function getModeLabel() {
+    if (source === 'multi') {
+      return `J1+J2 (${combineMode === 'common' ? 'En común' : 'Cualquiera'})`
+    }
+    if (source === 'user' && singlePlayer) {
+      return `Lista @${singlePlayer.name}`
+    }
+    return 'Global (Top 300)'
+  }
+
   function handleRetry() {
     setLoading(true)
     setError(null)
@@ -283,7 +253,6 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
         setSecretAnime(pickRandomAnime(data))
         setRevealedCount(1)
         setAttempts([])
-        setSearchQuery('')
         setStatus('playing')
         setLoading(false)
       })
@@ -302,7 +271,6 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
     setError(null)
     setRevealedCount(1)
     setAttempts([])
-    setSearchQuery('')
     setStatus('playing')
     setSource(newSource)
   }
@@ -327,7 +295,6 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
     ]
 
     setAttempts(newAttempts)
-    setSearchQuery('')
 
     if (isCorrect) {
       const earnedPoints = 110 - revealedCount * 10
@@ -341,6 +308,15 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
           streak: nextStreak,
           bestStreak: Math.max(stats.bestStreak, nextStreak),
           totalScore: stats.totalScore + earnedPoints,
+        })
+        onSaveScore?.({
+          gameId: 'anicard',
+          modeLabel: getModeLabel(),
+          score: earnedPoints,
+          details: {
+            attempts: newAttempts.length,
+            anime: secretAnime.title.romaji,
+          },
         })
       }
       setStatus('won')
@@ -371,7 +347,6 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
     ]
 
     setAttempts(newAttempts)
-    setSearchQuery('')
 
     if (newAttempts.length >= MAX_ATTEMPTS) {
       if (!versus?.enabled) {
@@ -391,7 +366,6 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
     setSecretAnime(pickRandomAnime(pool, secretAnime?.id))
     setRevealedCount(1)
     setAttempts([])
-    setSearchQuery('')
     setStatus('playing')
     if (versus?.enabled) {
       versus.onNextTurn()
@@ -401,8 +375,6 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
   const isGameOver = status !== 'playing'
   const potentialPoints = 110 - revealedCount * 10
   const guessedIds = attempts.map((a) => a.id)
-  const suggestions = filterAnimeSuggestions(pool, searchQuery, guessedIds)
-  const hasQuery = searchQuery.trim().length > 0
 
   return (
     <div className="space-y-6">
@@ -419,7 +391,7 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
               : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
           }`}
         >
-          🌍 Global (Top 200)
+          🌍 Global (Top 300)
         </button>
 
         <button
@@ -749,27 +721,21 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
           </div>
 
           {status === 'playing' ? (
-            <div className="max-w-xl mx-auto relative">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && suggestions.length > 0) {
-                      e.preventDefault()
-                      handleGuessAnime(suggestions[0])
-                    }
-                  }}
-                  placeholder={
-                    source === 'multi'
-                      ? `Busca entre los animes de @${player1?.name} y @${player2?.name}...`
-                      : source === 'user'
-                        ? `Busca un anime de la lista de @${singlePlayer?.name}...`
-                        : 'Escribe el nombre de un anime (Top 200)...'
-                  }
-                  className="flex-1 px-4 py-3 rounded-xl bg-slate-900 border border-purple-500/40 text-white placeholder-slate-500 focus:outline-none focus:border-purple-400"
-                />
+            <SearchAutocomplete
+              key={secretAnime?.id}
+              items={pool}
+              guessedIds={guessedIds}
+              mode="anime"
+              theme="purple"
+              onSelect={handleGuessAnime}
+              placeholder={
+                source === 'multi'
+                  ? `Busca entre los animes de @${player1?.name} y @${player2?.name}...`
+                  : source === 'user'
+                    ? `Busca un anime de la lista de @${singlePlayer?.name}...`
+                    : 'Escribe el nombre de un anime (Top 300)...'
+              }
+              rightAction={
                 <button
                   type="button"
                   onClick={handleSkipClue}
@@ -777,38 +743,8 @@ function AniCard({ player1, player2, combineMode, includePlanning, versus }) {
                 >
                   Saltar pista
                 </button>
-              </div>
-
-              {hasQuery && (
-                <div className="mt-2 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-72 overflow-y-auto">
-                  {suggestions.length > 0 ? (
-                    suggestions.map((anime) => (
-                      <button
-                        key={anime.id}
-                        type="button"
-                        onClick={() => handleGuessAnime(anime)}
-                        className="w-full text-left px-4 py-2.5 hover:bg-purple-600/20 border-b border-slate-800/80 last:border-b-0 transition cursor-pointer"
-                      >
-                        <p className="text-sm font-semibold text-white">
-                          {anime.title.romaji}
-                        </p>
-                        {anime.title.english &&
-                          anime.title.english !== anime.title.romaji && (
-                            <p className="text-xs text-slate-400">
-                              {anime.title.english}
-                            </p>
-                          )}
-                      </button>
-                    ))
-                  ) : (
-                    <p className="px-4 py-3 text-xs text-slate-400">
-                      No se encontraron animes con &ldquo;{searchQuery}&rdquo; en
-                      este catálogo.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
+              }
+            />
           ) : (
             <div
               className={`max-w-xl mx-auto rounded-2xl p-5 text-center border ${

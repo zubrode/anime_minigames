@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import SearchAutocomplete from '../components/SearchAutocomplete'
 import {
   fetchAniCardPool,
   fetchMultiplayerAniCardPool,
@@ -6,7 +7,7 @@ import {
 } from '../services/anilistApi'
 
 const SYNOPSIS_STATS_KEY = 'synopsis_stats_by_key'
-const MAX_ATTEMPTS = 5 // 20% -> 40% -> 60% -> 80% -> 100%, fallo tras el 100% = derrota
+const MAX_ATTEMPTS = 5
 
 const DEFAULT_STATS = {
   played: 0,
@@ -189,7 +190,6 @@ function tokenizeAndTierSynopsis(cleanText) {
     }
   })
 
-  // Pasada 1: detectar nombres propios por contexto de mayúsculas
   const knownProperWords = new Set()
   for (let i = 0; i < parsed.length; i++) {
     const token = parsed[i]
@@ -214,7 +214,6 @@ function tokenizeAndTierSynopsis(cleanText) {
     }
   }
 
-  // Pasada 2: si una palabra apareció como nombre propio, ocultarla también al inicio de otras frases
   for (const token of parsed) {
     if (!token.isWord) continue
     const baseCore = token.core.replace(/['’]s$/i, '').toLowerCase()
@@ -239,19 +238,16 @@ function tokenizeAndTierSynopsis(cleanText) {
   const targetFinalBatch = Math.max(1, Math.round(totalWords * 0.2))
   const shuffledRegular = shuffleArray(regularIndices)
 
-  // Todos los nombres propios van siempre al Tier 4 (última revelación)
   for (const idx of properIndices) {
     parsed[idx].revealTier = 4
   }
 
-  // Si hay menos del 20% de nombres propios, rellenamos el Tier 4 hasta el 20%
   const extraNeededForFinal = Math.max(0, targetFinalBatch - properIndices.length)
   for (let i = 0; i < extraNeededForFinal && shuffledRegular.length > 0; i++) {
     const idx = shuffledRegular.pop()
     parsed[idx].revealTier = 4
   }
 
-  // Repartimos el resto de palabras equitativamente entre Tiers 0, 1, 2 y 3 (~20% cada uno)
   for (let i = 0; i < shuffledRegular.length; i++) {
     const idx = shuffledRegular[i]
     parsed[idx].revealTier = Math.min(
@@ -274,52 +270,6 @@ function createSynopsisRound(validPool, excludeId = null) {
   return { anime, tokens }
 }
 
-function filterAnimeSuggestions(pool, searchQuery, guessedIds) {
-  const q = searchQuery.trim().toLowerCase()
-  if (!q) return []
-
-  const available = pool.filter((anime) => !guessedIds.includes(anime.id))
-
-  if (q.length === 1) {
-    return available
-      .filter((anime) => {
-        const romaji = anime.title.romaji?.toLowerCase() || ''
-        const english = anime.title.english?.toLowerCase() || ''
-        return romaji.startsWith(q) || english.startsWith(q)
-      })
-      .sort((a, b) => a.title.romaji.localeCompare(b.title.romaji))
-      .slice(0, 12)
-  }
-
-  const startsWithWord = (text) =>
-    text.split(/[\s:,\-!?()]+/).some((word) => word.startsWith(q))
-
-  const exactPrefixMatches = []
-  const wordOrPartialMatches = []
-
-  for (const anime of available) {
-    const romaji = anime.title.romaji?.toLowerCase() || ''
-    const english = anime.title.english?.toLowerCase() || ''
-    const synonyms = (anime.synonyms || []).map((s) => s.toLowerCase())
-
-    if (romaji.startsWith(q) || english.startsWith(q)) {
-      exactPrefixMatches.push(anime)
-    } else if (q.length === 2) {
-      if (startsWithWord(romaji) || startsWithWord(english)) {
-        wordOrPartialMatches.push(anime)
-      }
-    } else if (
-      romaji.includes(q) ||
-      english.includes(q) ||
-      synonyms.some((syn) => syn.includes(q))
-    ) {
-      wordOrPartialMatches.push(anime)
-    }
-  }
-
-  return [...exactPrefixMatches, ...wordOrPartialMatches].slice(0, 12)
-}
-
 async function loadSynopsisPools(
   source,
   player1,
@@ -340,7 +290,7 @@ async function loadSynopsisPools(
     if (source === 'user' && singlePlayer) {
       rawPool = await fetchUserAniCardPool(singlePlayer.name, includePlanning)
     } else {
-      rawPool = await fetchAniCardPool(4)
+      rawPool = await fetchAniCardPool(6)
     }
   }
 
@@ -366,6 +316,7 @@ function Synopsis({
   combineMode,
   includePlanning,
   versus,
+  onSaveScore,
 }) {
   const isMultiplayerReady = Boolean(player1 && player2)
   const singlePlayer = player1 || player2
@@ -379,7 +330,6 @@ function Synopsis({
   const [attempts, setAttempts] = useState([])
   const [pickedWordIndex, setPickedWordIndex] = useState(null)
   const [isPickMode, setIsPickMode] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
   const [status, setStatus] = useState('playing')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -418,7 +368,6 @@ function Synopsis({
         setAttempts([])
         setPickedWordIndex(null)
         setIsPickMode(false)
-        setSearchQuery('')
         setStatus('playing')
         setError(null)
         setLoading(false)
@@ -434,6 +383,16 @@ function Synopsis({
     }
   }, [source, player1, player2, combineMode, includePlanning])
 
+  function getModeLabel() {
+    if (source === 'multi') {
+      return `J1+J2 (${combineMode === 'common' ? 'En común' : 'Cualquiera'})`
+    }
+    if (source === 'user' && singlePlayer) {
+      return `Lista @${singlePlayer.name}`
+    }
+    return 'Global (Top 300)'
+  }
+
   function handleRetry() {
     setLoading(true)
     setError(null)
@@ -446,7 +405,6 @@ function Synopsis({
         setAttempts([])
         setPickedWordIndex(null)
         setIsPickMode(false)
-        setSearchQuery('')
         setStatus('playing')
         setLoading(false)
       })
@@ -466,7 +424,6 @@ function Synopsis({
     setAttempts([])
     setPickedWordIndex(null)
     setIsPickMode(false)
-    setSearchQuery('')
     setStatus('playing')
     setSource(newSource)
   }
@@ -491,7 +448,6 @@ function Synopsis({
     ]
 
     setAttempts(newAttempts)
-    setSearchQuery('')
     setIsPickMode(false)
 
     if (isCorrect) {
@@ -506,6 +462,15 @@ function Synopsis({
           streak: nextStreak,
           bestStreak: Math.max(stats.bestStreak, nextStreak),
           totalScore: stats.totalScore + earnedPoints,
+        })
+        onSaveScore?.({
+          gameId: 'synopsis',
+          modeLabel: getModeLabel(),
+          score: earnedPoints,
+          details: {
+            attempts: newAttempts.length,
+            anime: round.anime.title.romaji,
+          },
         })
       }
       setStatus('won')
@@ -534,7 +499,6 @@ function Synopsis({
     ]
 
     setAttempts(newAttempts)
-    setSearchQuery('')
     setIsPickMode(false)
 
     if (newAttempts.length >= MAX_ATTEMPTS) {
@@ -560,7 +524,6 @@ function Synopsis({
     setAttempts([])
     setPickedWordIndex(null)
     setIsPickMode(false)
-    setSearchQuery('')
     setStatus('playing')
     if (versus?.enabled) {
       versus.onNextTurn()
@@ -581,8 +544,6 @@ function Synopsis({
     )
 
   const guessedIds = attempts.map((a) => a.id)
-  const suggestions = filterAnimeSuggestions(searchPool, searchQuery, guessedIds)
-  const hasQuery = searchQuery.trim().length > 0
 
   return (
     <div className="space-y-6">
@@ -599,7 +560,7 @@ function Synopsis({
               : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
           }`}
         >
-          🌍 Global (Top 200)
+          🌍 Global (Top 300)
         </button>
 
         <button
@@ -693,7 +654,6 @@ function Synopsis({
             </div>
           </div>
 
-          {/* Botón de Pista: elegir 1 palabra */}
           {status === 'playing' && (
             <div className="flex flex-col items-center gap-2">
               <button
@@ -724,7 +684,6 @@ function Synopsis({
             </div>
           )}
 
-          {/* Caja de la sinopsis */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl">
             <div className="leading-relaxed text-base sm:text-lg text-slate-200 flex flex-wrap gap-x-1.5 gap-y-2">
               {round.tokens.map((token, idx) => {
@@ -735,7 +694,8 @@ function Synopsis({
                   idx === pickedWordIndex
 
                 if (isVisible) {
-                  const wasManuallyPicked = idx === pickedWordIndex && !isGameOver
+                  const wasManuallyPicked =
+                    idx === pickedWordIndex && !isGameOver
                   return (
                     <span
                       key={idx}
@@ -787,7 +747,6 @@ function Synopsis({
             )}
           </div>
 
-          {/* Resultado visual del anime al terminar */}
           {isGameOver && (
             <div className="max-w-md mx-auto bg-slate-900 border border-slate-700 rounded-2xl p-4 flex items-center gap-4">
               <img
@@ -812,7 +771,6 @@ function Synopsis({
             </div>
           )}
 
-          {/* Bolitas de intentos */}
           <div className="flex flex-col items-center gap-2">
             <div className="flex gap-2">
               {Array.from({ length: MAX_ATTEMPTS }).map((_, index) => {
@@ -847,21 +805,15 @@ function Synopsis({
           </div>
 
           {status === 'playing' ? (
-            <div className="max-w-xl mx-auto relative">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && suggestions.length > 0) {
-                      e.preventDefault()
-                      handleGuessAnime(suggestions[0])
-                    }
-                  }}
-                  placeholder="Escribe el nombre del anime..."
-                  className="flex-1 px-4 py-3 rounded-xl bg-slate-900 border border-cyan-500/40 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
-                />
+            <SearchAutocomplete
+              key={round?.anime?.id}
+              items={searchPool}
+              guessedIds={guessedIds}
+              mode="anime"
+              theme="cyan"
+              onSelect={handleGuessAnime}
+              placeholder="Escribe el nombre del anime..."
+              rightAction={
                 <button
                   type="button"
                   onClick={handleSkipReveal}
@@ -869,38 +821,8 @@ function Synopsis({
                 >
                   {currentTier < 4 ? 'Revelar +20%' : 'Rendirse'}
                 </button>
-              </div>
-
-              {hasQuery && (
-                <div className="mt-2 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-72 overflow-y-auto">
-                  {suggestions.length > 0 ? (
-                    suggestions.map((anime) => (
-                      <button
-                        key={anime.id}
-                        type="button"
-                        onClick={() => handleGuessAnime(anime)}
-                        className="w-full text-left px-4 py-2.5 hover:bg-cyan-600/20 border-b border-slate-800/80 last:border-b-0 transition cursor-pointer"
-                      >
-                        <p className="text-sm font-semibold text-white">
-                          {anime.title.romaji}
-                        </p>
-                        {anime.title.english &&
-                          anime.title.english !== anime.title.romaji && (
-                            <p className="text-xs text-slate-400">
-                              {anime.title.english}
-                            </p>
-                          )}
-                      </button>
-                    ))
-                  ) : (
-                    <p className="px-4 py-3 text-xs text-slate-400">
-                      No se encontraron animes con &ldquo;{searchQuery}&rdquo; en
-                      este catálogo.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
+              }
+            />
           ) : (
             <div
               className={`max-w-xl mx-auto rounded-2xl p-5 text-center border ${

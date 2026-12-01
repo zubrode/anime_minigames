@@ -11,9 +11,9 @@ const BEST_SCORES_KEY = 'higher_or_lower_best_scores'
 const VERSUS_POINTS_PER_HIT = 10
 
 const DIFFICULTIES = [
-  { id: 'easy', label: 'Fácil (Top 50)', pages: 1 },
-  { id: 'normal', label: 'Normal (Top 200)', pages: 4 },
-  { id: 'hard', label: 'Difícil (Top 350)', pages: 7 },
+  { id: 'easy', label: 'Fácil (Top 100)', pages: 2 },
+  { id: 'normal', label: 'Normal (Top 300)', pages: 6 },
+  { id: 'hard', label: 'Difícil (Top 450)', pages: 9 },
 ]
 
 function getRandomItem(pool, excludeItem = null, usedIds = []) {
@@ -85,6 +85,7 @@ function HigherOrLower({
   combineMode,
   includePlanning,
   versus,
+  onSaveScore,
 }) {
   const isMultiplayerReady = Boolean(player1 && player2)
   const singlePlayer = player1 || player2
@@ -172,6 +173,17 @@ function HigherOrLower({
     combineMode,
     includePlanning,
   ])
+
+  function getModeLabel() {
+    const modeName = mode === 'animes' ? 'Animes' : 'Personajes'
+    if (source === 'multi') {
+      return `J1+J2 (${combineMode === 'common' ? 'En común' : 'Cualquiera'}) · ${modeName}`
+    }
+    if (source === 'user' && singlePlayer) {
+      return `Lista @${singlePlayer.name} · ${modeName}`
+    }
+    return `Global · ${modeName} · ${currentDifficulty.label}`
+  }
 
   function handleRetry() {
     setLoading(true)
@@ -263,6 +275,14 @@ function HigherOrLower({
       }
       setStatus('correct')
     } else {
+      if (!versus?.enabled && score > 0) {
+        onSaveScore?.({
+          gameId: 'higher-or-lower',
+          modeLabel: getModeLabel(),
+          score: score * 10,
+          details: { streak: score, mode, source },
+        })
+      }
       setStatus('gameover')
     }
   }
@@ -595,7 +615,8 @@ function HigherOrLower({
                 <p className="text-slate-300 text-sm mb-4">
                   Tu puntuación final ha sido de{' '}
                   <strong className="text-white">{score}</strong>{' '}
-                  {score === 1 ? 'punto' : 'puntos'}.
+                  {score === 1 ? 'punto' : 'puntos'}
+                  {score > 0 ? ` (+${score * 10} pts al ranking)` : ''}.
                 </p>
               )}
               <button
