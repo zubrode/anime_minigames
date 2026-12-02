@@ -247,7 +247,9 @@ function GamePreview({ gameId }) {
             #1
           </div>
           <div className="flex flex-col items-center">
-            <span className="text-[7px] text-emerald-300 font-bold">Estudio</span>
+            <span className="text-[7px] text-emerald-300 font-bold">
+              Estudio
+            </span>
             <span className="text-emerald-400 text-xs font-bold">→</span>
           </div>
           <div className="w-14 h-20 rounded-lg bg-slate-900 border border-emerald-500/50 flex items-center justify-center text-xs font-bold text-white">
@@ -285,6 +287,110 @@ function GamePreview({ gameId }) {
             <span className="w-6 h-6 rounded bg-emerald-600/40 border border-emerald-400" />
             <span className="w-6 h-6 rounded bg-emerald-600/40 border border-emerald-400" />
             <span className="w-6 h-6 rounded bg-emerald-600/40 border border-emerald-400" />
+          </div>
+        </div>
+      )
+
+    case 'anime-timeline':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex flex-col items-center justify-between select-none">
+          <div className="w-full flex items-center justify-between text-[8px] font-bold text-slate-400 px-1">
+            <span>⏪ Antes</span>
+            <span className="text-sky-300">⏳ Timeline 10</span>
+            <span>Después ⏩</span>
+          </div>
+
+          <div className="flex items-center justify-center gap-1.5 w-full">
+            <div className="w-14 h-16 rounded-lg bg-slate-900 border border-slate-700 flex flex-col items-center justify-center gap-1">
+              <span className="text-xs">🏴‍☠️</span>
+              <span className="px-1 py-0.5 rounded bg-sky-500/20 text-[8px] font-extrabold text-sky-300">
+                1999
+              </span>
+            </div>
+
+            <div className="w-8 h-16 rounded-lg bg-sky-500/15 border-2 border-dashed border-sky-400 flex flex-col items-center justify-center text-[9px] font-black text-sky-300">
+              <span>+</span>
+              <span className="text-[7px]">Aquí</span>
+            </div>
+
+            <div className="w-14 h-16 rounded-lg bg-slate-900 border border-slate-700 flex flex-col items-center justify-center gap-1">
+              <span className="text-xs">⚔️</span>
+              <span className="px-1 py-0.5 rounded bg-sky-500/20 text-[8px] font-extrabold text-sky-300">
+                2013
+              </span>
+            </div>
+          </div>
+
+          <div className="text-[8px] text-slate-400 font-semibold">
+            Drag & Drop · ← → + Enter
+          </div>
+        </div>
+      )
+
+    case 'the-impostor':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex flex-col items-center justify-between select-none">
+          <span className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[9px] font-bold text-rose-300">
+            🕵️ 3 iguales · 1 infiltrado
+          </span>
+
+          <div className="grid grid-cols-4 gap-1.5 w-full">
+            <div className="h-14 rounded-lg bg-slate-900 border border-emerald-500/50 flex flex-col items-center justify-center text-xs">
+              <span>🎬</span>
+              <span className="text-[7px] text-emerald-300 font-bold">✓</span>
+            </div>
+            <div className="h-14 rounded-lg bg-slate-900 border border-emerald-500/50 flex flex-col items-center justify-center text-xs">
+              <span>🎬</span>
+              <span className="text-[7px] text-emerald-300 font-bold">✓</span>
+            </div>
+            <div className="h-14 rounded-lg bg-rose-950/60 border-2 border-rose-400 flex flex-col items-center justify-center text-xs shadow shadow-rose-500/20">
+              <span>🕵️</span>
+              <span className="text-[7px] text-rose-300 font-extrabold">!</span>
+            </div>
+            <div className="h-14 rounded-lg bg-slate-900 border border-emerald-500/50 flex flex-col items-center justify-center text-xs">
+              <span>🎬</span>
+              <span className="text-[7px] text-emerald-300 font-bold">✓</span>
+            </div>
+          </div>
+
+          <div className="text-[8px] text-slate-400 font-semibold">
+            Estudio · Seiyuu · Nota · Popularidad
+          </div>
+        </div>
+      )
+
+    case 'tag-guess':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex flex-col justify-between select-none">
+          <div className="flex items-center justify-between">
+            <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-[8px] font-bold text-indigo-200">
+              Action · Sci-Fi
+            </span>
+            <span className="text-[8px] font-bold text-amber-300">
+              🖼️ Pista portada
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="bg-slate-900 border border-amber-500/35 rounded px-2 py-1">
+              <div className="flex justify-between text-[8px] font-bold text-slate-200 mb-0.5">
+                <span>Time Manipulation</span>
+                <span className="text-amber-300">94%</span>
+              </div>
+              <div className="w-full h-1 rounded-full bg-slate-800 overflow-hidden">
+                <div className="w-11/12 h-full bg-amber-400" />
+              </div>
+            </div>
+
+            <div className="bg-slate-900 border border-amber-500/35 rounded px-2 py-1">
+              <div className="flex justify-between text-[8px] font-bold text-slate-200 mb-0.5">
+                <span>Psychological</span>
+                <span className="text-amber-300">81%</span>
+              </div>
+              <div className="w-full h-1 rounded-full bg-slate-800 overflow-hidden">
+                <div className="w-4/5 h-full bg-lime-400" />
+              </div>
+            </div>
           </div>
         </div>
       )

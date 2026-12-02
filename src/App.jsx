@@ -5,11 +5,14 @@ import Leaderboard from './components/Leaderboard'
 import VersusBar from './components/VersusBar'
 import AniCard from './games/AniCard'
 import AnimeChain from './games/AnimeChain'
+import AnimeTimeline from './games/AnimeTimeline'
 import AniWordle from './games/AniWordle'
 import Hangman from './games/Hangman'
 import HigherOrLower from './games/HigherOrLower'
 import SeiyuuConnection from './games/SeiyuuConnection'
 import Synopsis from './games/Synopsis'
+import TagGuess from './games/TagGuess'
+import TheImpostor from './games/TheImpostor'
 import TimeAttack from './games/TimeAttack'
 import ZoomOut from './games/ZoomOut'
 import {
@@ -850,6 +853,78 @@ function App() {
                   Jugar →
                 </button>
               </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-sky-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <GamePreview gameId="anime-timeline" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>⏳</span> Anime Timeline
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 shrink-0">
+                      10 Cartas
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Ordena cronológicamente animes o debuts de personajes con
+                    Drag &amp; Drop o teclado y gana vidas extra al 3 y al 7.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('anime-timeline')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-sky-600 hover:bg-sky-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-rose-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <GamePreview gameId="the-impostor" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🕵️</span> El Impostor
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 shrink-0">
+                      4 Cartas
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Descubre cuál de los 4 animes o personajes no comparte el
+                    vínculo secreto del grupo.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('the-impostor')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-amber-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <GamePreview gameId="tag-guess" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🏷️</span> Tag Guess
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+                      8 Tags
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Adivina el anime partiendo de su género y desbloquea hasta 8
+                    tags progresivos sin spoilers.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('tag-guess')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -1040,6 +1115,73 @@ function App() {
               </p>
             </header>
             <AniWordle
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+              onSaveScore={handleSaveScore}
+            />
+          </div>
+        )}
+
+        {activeGame === 'anime-timeline' && (
+          <div>
+            <header className="text-center mb-8">
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                ⏳ Anime Timeline
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Ordena cronológicamente 10 animes o debuts de personajes
+              </p>
+            </header>
+            <AnimeTimeline
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+              onSaveScore={handleSaveScore}
+            />
+          </div>
+        )}
+
+        {activeGame === 'the-impostor' && (
+          <div>
+            <header className="text-center mb-8">
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🕵️ El Impostor
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Encuentra al anime o personaje infiltrado que no comparte el
+                vínculo del grupo
+              </p>
+            </header>
+            <TheImpostor
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+              onSaveScore={handleSaveScore}
+            />
+          </div>
+        )}
+
+        {activeGame === 'tag-guess' && (
+          <div>
+            <header className="text-center mb-8">
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🏷️ Tag Guess
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Adivina el anime con su género inicial y hasta 8 tags de AniList
+              </p>
+            </header>
+            <TagGuess
               key={playersKey}
               player1={player1}
               player2={player2}

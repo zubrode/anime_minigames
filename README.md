@@ -18,6 +18,9 @@ An interactive web application of anime-themed minigames powered by the public *
 - **Synopsis Quiz:** Guess the anime from its official plot description with proper nouns censored as `[████]`, using either 4 multiple-choice options or a search bar.
 - **60s Time Attack — "Which Anime Is It?":** Fast-paced 60-second blitz where characters appear back-to-back with 4 anime options to build combo multipliers.
 - **Anime Chain:** Link anime titles or shared voice actors (*seiyuu*) in a continuous chain without repeating entries.
+- **Anime Timeline:** Arrange anime titles or characters in chronological order based on their original release or premiere date.
+- **The Impostor:** Spot the odd one out among a group of anime or characters where all but one share a hidden trait, studio, genre, or voice actor.
+- **Tag Guess:** Identify the hidden anime from a progressive list of AniList community tags and spoiler-free theme percentages.
 - **User Accounts & Leaderboards (Global & Per-Minigame):** Private username/password authentication powered by **Supabase**, featuring persistent player profiles, an overall **Global Cup** ranking, and individual leaderboards for each minigame.
 - **Interactive Minigame Previews & Redesigned UI:** Modernized visual interface across the entire hub with interactive minigame previews before starting a match.
 - **Refined Gameplay & Search Controls:** Streamlined in-game controls and faster, more responsive anime search filtering across guess-based modes.
@@ -36,6 +39,8 @@ An interactive web application of anime-themed minigames powered by the public *
 
 ## 🗺️ Roadmap
 
+## 🗺️ Roadmap
+
 - [x] **Higher or Lower** (Anime & Character modes + 3 difficulty tiers + Global/User list filtering)
 - [x] **AniCard** (10-attempt anime guessing with progressive clues: initials, source, studio, tags & cover)
 - [x] **Anime Hangman** (5-life letter-by-letter guessing for anime titles & characters)
@@ -49,10 +54,10 @@ An interactive web application of anime-themed minigames powered by the public *
 - [x] **Performance Optimization:** Improve API caching, request batching, and overall page load responsiveness.
 - [x] **Expanded Anime Database:** Broaden the available catalog pool beyond top rankings to include deeper seasonal and niche titles.
 - [x] **UI/UX Redesign:** Polish visual hierarchy, responsive layouts, animations, and overall page styling.
+- [x] **Anime Timeline:** Arrange anime titles or characters in chronological order based on their original release or premiere date.
+- [x] **The Impostor:** Spot the odd one out among a group of anime or characters where all but one share a hidden trait, studio, genre, or voice actor.
+- [x] **Tag Guess:** Identify the hidden anime from a progressive list of AniList community tags and spoiler-free theme percentages.
 - [ ] **AniConnections:** 4x4 grid challenge where players group 16 characters into 4 hidden categories based on shared traits, roles, or franchises.
-- [ ] **Anime Timeline:** Arrange anime titles or characters in chronological order based on their original release or premiere date.
-- [ ] **The Impostor:** Spot the odd one out among a group of anime or characters where all but one share a hidden trait, studio, genre, or voice actor.
-- [ ] **Tag Guess:** Identify the hidden anime from a progressive list of AniList community tags and spoiler-free theme percentages.
 - [ ] **AniTier:** Interactive drag-and-drop tier list builder using titles from your personal AniList profile or a randomized anime pool.
 
 ---

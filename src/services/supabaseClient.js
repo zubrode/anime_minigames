@@ -19,6 +19,9 @@ export const GAMES_CATALOG = [
   { id: 'synopsis', name: 'Sinopsis', emoji: '📖' },
   { id: 'anime-chain', name: 'Anime Chain', emoji: '🔗' },
   { id: 'aniwordle', name: 'AniWordle', emoji: '🟩' },
+  { id: 'anime-timeline', name: 'Anime Timeline', emoji: '⏳' },
+  { id: 'the-impostor', name: 'El Impostor', emoji: '🕵️' },
+  { id: 'tag-guess', name: 'Tag Guess', emoji: '🏷️' },
 ]
 
 function normalizeUsername(username) {
