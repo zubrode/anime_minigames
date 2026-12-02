@@ -7,6 +7,37 @@ import {
 
 const TIME_ATTACK_BEST_KEY = 'time_attack_best_scores'
 const ROUND_DURATION_SECONDS = 60
+const BASE_POINTS_PER_HIT = 10
+
+const DIFFICULTY_OPTIONS = [
+  {
+    id: 'top250',
+    label: 'Fácil · Top 250',
+    shortLabel: 'Top 250',
+    pages: 5,
+    multiplier: 1,
+    badgeText: '×1 pts',
+    activeClass: 'bg-emerald-600 text-white',
+  },
+  {
+    id: 'top500',
+    label: 'Normal · Top 500',
+    shortLabel: 'Top 500',
+    pages: 10,
+    multiplier: 1.5,
+    badgeText: '×1.5 pts',
+    activeClass: 'bg-amber-500 text-slate-950',
+  },
+  {
+    id: 'top750',
+    label: 'Difícil · Top 750',
+    shortLabel: 'Top 750',
+    pages: 15,
+    multiplier: 2,
+    badgeText: '×2 pts',
+    activeClass: 'bg-rose-600 text-white',
+  },
+]
 
 function shuffleArray(list) {
   const copy = [...list]
@@ -48,6 +79,7 @@ function generateTimeAttackQuestion(validChars, allAnimes, usedCharIds = []) {
 
 async function loadTimeAttackData(
   source,
+  globalPages,
   player1,
   player2,
   combineMode,
@@ -69,7 +101,7 @@ async function loadTimeAttackData(
         includePlanning
       )
     } else {
-      rawPool = await fetchHigherOrLowerPool('characters', 6)
+      rawPool = await fetchHigherOrLowerPool('characters', globalPages)
     }
   }
 
@@ -106,6 +138,7 @@ function TimeAttack({
   const [source, setSource] = useState(() =>
     isMultiplayerReady ? 'multi' : 'global'
   )
+  const [difficulty, setDifficulty] = useState('top500')
   const [validChars, setValidChars] = useState([])
   const [allAnimes, setAllAnimes] = useState([])
   const [phase, setPhase] = useState('ready')
@@ -132,7 +165,14 @@ function TimeAttack({
 
   const runSavedRef = useRef(false)
 
-  let recordKey = 'global'
+  const activeDifficulty =
+    DIFFICULTY_OPTIONS.find((opt) => opt.id === difficulty) ||
+    DIFFICULTY_OPTIONS[1]
+  const difficultyMultiplier =
+    source === 'global' ? activeDifficulty.multiplier : 1
+  const baseHitPoints = Math.round(BASE_POINTS_PER_HIT * difficultyMultiplier)
+
+  let recordKey = `global-${difficulty}`
   if (source === 'multi' && isMultiplayerReady) {
     const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
     recordKey = `multi-${pair}-${combineMode}`
@@ -153,13 +193,20 @@ function TimeAttack({
     if (source === 'user' && singlePlayer) {
       return `Lista @${singlePlayer.name}`
     }
-    return 'Global (Top 300)'
-  }, [source, combineMode, singlePlayer])
+    return `Global (${activeDifficulty.shortLabel})`
+  }, [source, activeDifficulty.shortLabel, combineMode, singlePlayer])
 
   useEffect(() => {
     let isCancelled = false
 
-    loadTimeAttackData(source, player1, player2, combineMode, includePlanning)
+    loadTimeAttackData(
+      source,
+      activeDifficulty.pages,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         if (isCancelled) return
         setValidChars(data.validChars)
@@ -181,7 +228,14 @@ function TimeAttack({
     return () => {
       isCancelled = true
     }
-  }, [source, player1, player2, combineMode, includePlanning])
+  }, [
+    source,
+    activeDifficulty.pages,
+    player1,
+    player2,
+    combineMode,
+    includePlanning,
+  ])
 
   useEffect(() => {
     if (phase !== 'playing' || !endTime) return
@@ -213,6 +267,8 @@ function TimeAttack({
             correct: correctCount,
             total: correctCount + wrongCount,
             maxCombo,
+            difficulty: source === 'global' ? difficulty : 'list',
+            multiplier: difficultyMultiplier,
           },
         })
       }
@@ -226,6 +282,9 @@ function TimeAttack({
     versus,
     onSaveScore,
     getModeLabel,
+    source,
+    difficulty,
+    difficultyMultiplier,
   ])
 
   useEffect(() => {
@@ -254,8 +313,10 @@ function TimeAttack({
 
       if (isCorrect) {
         const nextCombo = combo + 1
-        const multiplier = getComboMultiplier(nextCombo)
-        const pointsEarned = Math.round(10 * multiplier)
+        const comboMultiplier = getComboMultiplier(nextCombo)
+        const pointsEarned = Math.round(
+          BASE_POINTS_PER_HIT * comboMultiplier * difficultyMultiplier
+        )
         const nextScore = score + pointsEarned
 
         setCombo(nextCombo)
@@ -299,6 +360,7 @@ function TimeAttack({
       currentBestScore,
       bestScores,
       recordKey,
+      difficultyMultiplier,
     ]
   )
 
@@ -336,7 +398,14 @@ function TimeAttack({
     setLoading(true)
     setError(null)
 
-    loadTimeAttackData(source, player1, player2, combineMode, includePlanning)
+    loadTimeAttackData(
+      source,
+      activeDifficulty.pages,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         setValidChars(data.validChars)
         setAllAnimes(data.allAnimes)
@@ -362,6 +431,15 @@ function TimeAttack({
     setError(null)
     setPhase('ready')
     setSource(newSource)
+  }
+
+  function handleSelectDifficulty(newDifficulty) {
+    if (newDifficulty === difficulty || loading || phase === 'playing') return
+
+    setLoading(true)
+    setError(null)
+    setPhase('ready')
+    setDifficulty(newDifficulty)
   }
 
   function handleStartGame() {
@@ -433,64 +511,93 @@ function TimeAttack({
 
   return (
     <div className="space-y-6">
-      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-center gap-3">
-        <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
-          Origen:
-        </span>
-        <button
-          onClick={() => handleSelectSource('global')}
-          disabled={loading || phase === 'playing'}
-          className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
-            phase === 'playing'
-              ? 'opacity-50 cursor-not-allowed'
-              : 'cursor-pointer'
-          } ${
-            source === 'global'
-              ? 'bg-emerald-600 text-white'
-              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-          }`}
-        >
-          🌍 Global (Top 300)
-        </button>
-
-        <button
-          onClick={() => handleSelectSource('user')}
-          disabled={loading || !singlePlayer || phase === 'playing'}
-          title={
-            singlePlayer
-              ? `Jugar con personajes de ${singlePlayer.name}`
-              : 'Conecta un usuario de AniList arriba primero'
-          }
-          className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
-            !singlePlayer || phase === 'playing'
-              ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
-              : source === 'user'
-                ? 'bg-emerald-600 text-white cursor-pointer'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
-          }`}
-        >
-          📋{' '}
-          {singlePlayer
-            ? `Lista de @${singlePlayer.name}`
-            : 'Tu lista (conecta arriba)'}
-        </button>
-
-        {isMultiplayerReady && (
+      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+            Origen:
+          </span>
           <button
-            onClick={() => handleSelectSource('multi')}
+            onClick={() => handleSelectSource('global')}
             disabled={loading || phase === 'playing'}
             className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
               phase === 'playing'
                 ? 'opacity-50 cursor-not-allowed'
                 : 'cursor-pointer'
             } ${
-              source === 'multi'
+              source === 'global'
                 ? 'bg-emerald-600 text-white'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            👥 J1 + J2 ({combineMode === 'common' ? 'En común' : 'Cualquiera'})
+            🌍 Global ({activeDifficulty.shortLabel})
           </button>
+
+          <button
+            onClick={() => handleSelectSource('user')}
+            disabled={loading || !singlePlayer || phase === 'playing'}
+            title={
+              singlePlayer
+                ? `Jugar con personajes de ${singlePlayer.name}`
+                : 'Conecta un usuario de AniList arriba primero'
+            }
+            className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
+              !singlePlayer || phase === 'playing'
+                ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
+                : source === 'user'
+                  ? 'bg-emerald-600 text-white cursor-pointer'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
+            }`}
+          >
+            📋{' '}
+            {singlePlayer
+              ? `Lista de @${singlePlayer.name}`
+              : 'Tu lista (conecta arriba)'}
+          </button>
+
+          {isMultiplayerReady && (
+            <button
+              onClick={() => handleSelectSource('multi')}
+              disabled={loading || phase === 'playing'}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
+                phase === 'playing'
+                  ? 'opacity-50 cursor-not-allowed'
+                  : 'cursor-pointer'
+              } ${
+                source === 'multi'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              👥 J1 + J2 ({combineMode === 'common' ? 'En común' : 'Cualquiera'})
+            </button>
+          )}
+        </div>
+
+        {source === 'global' && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
+            <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+              Dificultad:
+            </span>
+            {DIFFICULTY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => handleSelectDifficulty(opt.id)}
+                disabled={loading || phase === 'playing'}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  phase === 'playing'
+                    ? 'opacity-50 cursor-not-allowed'
+                    : 'cursor-pointer'
+                } ${
+                  difficulty === opt.id
+                    ? opt.activeClass
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                {opt.label}{' '}
+                <span className="opacity-80">({opt.badgeText})</span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
@@ -517,9 +624,15 @@ function TimeAttack({
               : '¿Listo para 60 segundos a contrarreloj?'}
           </h2>
           <p className="text-sm text-slate-400">
-            Adivina a qué anime pertenece cada personaje. Encadena aciertos para
-            subir tu multiplicador hasta{' '}
-            <strong className="text-amber-300">×3</strong>.
+            Adivina a qué anime pertenece cada personaje. Base:{' '}
+            <strong className="text-lime-400">+{baseHitPoints} pts</strong>
+            {difficultyMultiplier > 1 && (
+              <span className="text-amber-300 font-bold">
+                {' '}
+                (×{difficultyMultiplier})
+              </span>
+            )}{' '}
+            y combo hasta <strong className="text-amber-300">×3</strong>.
           </p>
 
           <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs text-slate-300">
@@ -562,6 +675,11 @@ function TimeAttack({
             <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
               Puntos ronda:{' '}
               <strong className="text-indigo-300 text-base">{score}</strong>
+              {difficultyMultiplier > 1 && (
+                <span className="ml-1.5 text-[11px] font-bold text-amber-300">
+                  (×{difficultyMultiplier})
+                </span>
+              )}
             </div>
 
             <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">

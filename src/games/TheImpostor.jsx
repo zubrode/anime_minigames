@@ -9,8 +9,38 @@ import {
 } from '../services/anilistApi'
 
 const IMPOSTOR_STATS_KEY = 'the_impostor_stats_by_key'
-const POINTS_NO_HINT = 20
-const POINTS_WITH_HINT = 10
+const BASE_POINTS_NO_HINT = 20
+const BASE_POINTS_WITH_HINT = 10
+
+const DIFFICULTY_OPTIONS = [
+  {
+    id: 'top250',
+    label: 'Fácil · Top 250',
+    shortLabel: 'Top 250',
+    pages: 5,
+    multiplier: 1,
+    badgeText: '×1 pts',
+    activeClass: 'bg-emerald-600 text-white',
+  },
+  {
+    id: 'top500',
+    label: 'Normal · Top 500',
+    shortLabel: 'Top 500',
+    pages: 10,
+    multiplier: 1.5,
+    badgeText: '×1.5 pts',
+    activeClass: 'bg-amber-500 text-slate-950',
+  },
+  {
+    id: 'top750',
+    label: 'Difícil · Top 750',
+    shortLabel: 'Top 750',
+    pages: 15,
+    multiplier: 2,
+    badgeText: '×2 pts',
+    activeClass: 'bg-rose-600 text-white',
+  },
+]
 
 const DEFAULT_STATS = {
   played: 0,
@@ -630,7 +660,8 @@ function buildCharacterRound(pool, recentCategoryKeys = []) {
   const bottomQuartileCount = Math.max(3, Math.floor(sortedByFavs.length * 0.3))
 
   const veryPopularGroup = sortedByFavs.slice(0, topQuartileCount)
-  const minPopularFavs = veryPopularGroup[veryPopularGroup.length - 1]?.favourites || 0
+  const minPopularFavs =
+    veryPopularGroup[veryPopularGroup.length - 1]?.favourites || 0
   const lowPopImpostors = sortedByFavs.filter(
     (c) => c.favourites > 0 && c.favourites <= Math.floor(minPopularFavs / 4)
   )
@@ -737,6 +768,7 @@ function generateRound(pool, mode, recentCategoryKeys = []) {
 function loadImpostorPool(
   source,
   mode,
+  globalPages,
   player1,
   player2,
   combineMode,
@@ -755,7 +787,7 @@ function loadImpostorPool(
     if (source === 'user' && singlePlayer) {
       return fetchImpostorCharactersUser(singlePlayer.name, includePlanning)
     }
-    return fetchImpostorCharactersGlobal(5)
+    return fetchImpostorCharactersGlobal(globalPages)
   }
 
   if (source === 'multi' && player1 && player2) {
@@ -770,7 +802,7 @@ function loadImpostorPool(
   if (source === 'user' && singlePlayer) {
     return fetchUserAniCardPool(singlePlayer.name, includePlanning)
   }
-  return fetchAniCardPool(6)
+  return fetchAniCardPool(globalPages)
 }
 
 function TheImpostor({
@@ -787,6 +819,7 @@ function TheImpostor({
   const [source, setSource] = useState(() =>
     isMultiplayerReady ? 'multi' : 'global'
   )
+  const [difficulty, setDifficulty] = useState('top500')
   const [mode, setMode] = useState('animes')
   const [pool, setPool] = useState([])
   const [round, setRound] = useState(null)
@@ -806,7 +839,14 @@ function TheImpostor({
     }
   })
 
-  let statsKey = `${source}-${mode}`
+  const activeDifficulty =
+    DIFFICULTY_OPTIONS.find((opt) => opt.id === difficulty) ||
+    DIFFICULTY_OPTIONS[1]
+  const multiplier = source === 'global' ? activeDifficulty.multiplier : 1
+  const pointsNoHint = Math.round(BASE_POINTS_NO_HINT * multiplier)
+  const pointsWithHint = Math.round(BASE_POINTS_WITH_HINT * multiplier)
+
+  let statsKey = `global-${difficulty}-${mode}`
   if (source === 'multi' && isMultiplayerReady) {
     const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
     statsKey = `multi-${pair}-${combineMode}-${mode}`
@@ -826,6 +866,7 @@ function TheImpostor({
     loadImpostorPool(
       source,
       mode,
+      activeDifficulty.pages,
       player1,
       player2,
       combineMode,
@@ -853,7 +894,15 @@ function TheImpostor({
     return () => {
       isCancelled = true
     }
-  }, [source, mode, player1, player2, combineMode, includePlanning])
+  }, [
+    source,
+    mode,
+    activeDifficulty.pages,
+    player1,
+    player2,
+    combineMode,
+    includePlanning,
+  ])
 
   function getModeLabel() {
     const typeText = mode === 'characters' ? 'Personajes' : 'Animes'
@@ -863,7 +912,7 @@ function TheImpostor({
     if (source === 'user' && singlePlayer) {
       return `Lista @${singlePlayer.name} · ${typeText}`
     }
-    return `Global · ${typeText}`
+    return `Global (${activeDifficulty.shortLabel}) · ${typeText}`
   }
 
   function saveStats(updatedStats) {
@@ -879,6 +928,7 @@ function TheImpostor({
     loadImpostorPool(
       source,
       mode,
+      activeDifficulty.pages,
       player1,
       player2,
       combineMode,
@@ -911,6 +961,13 @@ function TheImpostor({
     setSource(newSource)
   }
 
+  function handleSelectDifficulty(newDifficulty) {
+    if (newDifficulty === difficulty || loading) return
+    setLoading(true)
+    setError(null)
+    setDifficulty(newDifficulty)
+  }
+
   function handleSelectMode(newMode) {
     if (newMode === mode || loading) return
     setLoading(true)
@@ -925,7 +982,7 @@ function TheImpostor({
     const isCorrect = card.isImpostor
 
     if (isCorrect) {
-      const earned = hintRevealed ? POINTS_WITH_HINT : POINTS_NO_HINT
+      const earned = hintRevealed ? pointsWithHint : pointsNoHint
       const nextStreak = stats.streak + 1
 
       if (versus?.enabled) {
@@ -950,6 +1007,8 @@ function TheImpostor({
           details: {
             streak: nextStreak,
             correct: nextStreak,
+            difficulty: source === 'global' ? difficulty : 'list',
+            multiplier,
           },
         })
         if (newRowId) setScoreRowId(newRowId)
@@ -957,7 +1016,6 @@ function TheImpostor({
       return
     }
 
-    // Fallo
     if (!versus?.enabled) {
       setCurrentScore(0)
       setScoreRowId(null)
@@ -1006,7 +1064,7 @@ function TheImpostor({
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            🌍 Global
+            🌍 Global ({activeDifficulty.shortLabel})
           </button>
 
           <button
@@ -1046,6 +1104,29 @@ function TheImpostor({
           )}
         </div>
 
+        {source === 'global' && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
+            <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+              Dificultad:
+            </span>
+            {DIFFICULTY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => handleSelectDifficulty(opt.id)}
+                disabled={loading}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  difficulty === opt.id
+                    ? opt.activeClass
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                {opt.label}{' '}
+                <span className="opacity-80">({opt.badgeText})</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
           <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
             Categoría:
@@ -1077,7 +1158,7 @@ function TheImpostor({
 
       {loading ? (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-300">
-          Buscando infiltrados en AniList...
+          Buscando infiltrados...
         </div>
       ) : error ? (
         <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-6 text-center text-red-300">
@@ -1092,6 +1173,18 @@ function TheImpostor({
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-center gap-3">
+            <div className="px-4 py-2 rounded-xl bg-slate-900 border border-lime-500/30 text-sm">
+              Premio:{' '}
+              <strong className="text-lime-400">
+                +{hintRevealed ? pointsWithHint : pointsNoHint} pts
+              </strong>
+              {multiplier > 1 && (
+                <span className="ml-1.5 text-[11px] font-bold text-amber-300">
+                  (×{multiplier})
+                </span>
+              )}
+            </div>
+
             {!versus?.enabled && (
               <>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
@@ -1126,15 +1219,15 @@ function TheImpostor({
                 {hintRevealed ? (
                   <span className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs font-bold text-amber-200">
                     💡 Pista del vínculo: {round?.hintLabel} (Premio:{' '}
-                    {POINTS_WITH_HINT} pts)
+                    {pointsWithHint} pts)
                   </span>
                 ) : (
                   <button
                     onClick={() => setHintRevealed(true)}
                     className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-amber-300 transition cursor-pointer"
                   >
-                    💡 Ver pista del vínculo ({POINTS_WITH_HINT} pts en vez de{' '}
-                    {POINTS_NO_HINT})
+                    💡 Ver pista del vínculo ({pointsWithHint} pts en vez de{' '}
+                    {pointsNoHint})
                   </button>
                 )}
               </div>
@@ -1237,7 +1330,7 @@ function TheImpostor({
                 }`}
               >
                 {wasCorrect
-                  ? `🕵️ ¡Impostor descubierto! (+${hintRevealed ? POINTS_WITH_HINT : POINTS_NO_HINT} pts)`
+                  ? `🕵️ ¡Impostor descubierto! (+${hintRevealed ? pointsWithHint : pointsNoHint} pts)`
                   : '❌ ¡Ese no era el impostor!'}
               </p>
 

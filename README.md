@@ -8,7 +8,6 @@ An interactive web application of anime-themed minigames powered by the public *
 
 - **Higher or Lower:** Compare characters or anime and guess which one holds higher popularity or total favorites on AniList.
   - **Dual Game Modes:** Switch seamlessly between **Characters** and **Anime**.
-  - **Difficulty Tiers:** Choose between **Easy (Top 50)**, **Normal (Top 200)**, or **Hard (Top 350)** pools.
   - **Live Streak Tracking:** Tracks your current streak, personal high score, and saves accumulated progress in real time.
 - **AniCard:** Guess the hidden anime within 10 attempts using progressive clues unlocked as you play—including title initials, source material, studio, tags, and cover art. Supports both global catalog and personal user lists.
 - **Anime Hangman (*Ahorcado Anime*):** Discover the hidden anime title or character name letter by letter before losing your 5 lives.
@@ -21,6 +20,8 @@ An interactive web application of anime-themed minigames powered by the public *
 - **Anime Timeline:** Arrange anime titles or characters in chronological order based on their original release or premiere date.
 - **The Impostor:** Spot the odd one out among a group of anime or characters where all but one share a hidden trait, studio, genre, or voice actor.
 - **Tag Guess:** Identify the hidden anime from a progressive list of AniList community tags and spoiler-free theme percentages.
+- **Universal Difficulty Tiers (Top 250 / Top 500 / Top 750):** Selectable difficulty pools across all minigames, letting players scale the challenge from mainstream hits to deeper catalog cuts.
+- **Static JSON Snapshot & Instant Global Mode:** Pre-bundled top anime and character pools served via static JSON for instant, rate-limit-free gameplay in Global mode without exhausting AniList API quotas.
 - **User Accounts & Leaderboards (Global & Per-Minigame):** Private username/password authentication powered by **Supabase**, featuring persistent player profiles, an overall **Global Cup** ranking, and individual leaderboards for each minigame.
 - **Interactive Minigame Previews & Redesigned UI:** Modernized visual interface across the entire hub with interactive minigame previews before starting a match.
 - **Refined Gameplay & Search Controls:** Streamlined in-game controls and faster, more responsive anime search filtering across guess-based modes.
@@ -39,9 +40,7 @@ An interactive web application of anime-themed minigames powered by the public *
 
 ## 🗺️ Roadmap
 
-## 🗺️ Roadmap
-
-- [x] **Higher or Lower** (Anime & Character modes + 3 difficulty tiers + Global/User list filtering)
+- [x] **Higher or Lower** (Anime & Character modes + Global/User list filtering)
 - [x] **AniCard** (10-attempt anime guessing with progressive clues: initials, source, studio, tags & cover)
 - [x] **Anime Hangman** (5-life letter-by-letter guessing for anime titles & characters)
 - [x] **Shared List Mode:** Enter two AniList usernames to play exclusively with anime both users have in common.
@@ -57,9 +56,26 @@ An interactive web application of anime-themed minigames powered by the public *
 - [x] **Anime Timeline:** Arrange anime titles or characters in chronological order based on their original release or premiere date.
 - [x] **The Impostor:** Spot the odd one out among a group of anime or characters where all but one share a hidden trait, studio, genre, or voice actor.
 - [x] **Tag Guess:** Identify the hidden anime from a progressive list of AniList community tags and spoiler-free theme percentages.
+- [x] **Static JSON Snapshot for Global Mode:** Pre-bundle top anime and character pools into a static JSON file for instant, rate-limit-free Global mode gameplay.
+- [x] **Global Difficulty Tiers (Top 250 / Top 500 / Top 750):** Add selectable pool-depth difficulty levels across all minigames.
 - [ ] **AniConnections:** 4x4 grid challenge where players group 16 characters into 4 hidden categories based on shared traits, roles, or franchises.
 - [ ] **AniTier:** Interactive drag-and-drop tier list builder using titles from your personal AniList profile or a randomized anime pool.
-
+- [ ] **Multi-API Integration:** Expand data sources with complementary anime APIs (AnimeThemes, Jikan/MAL, Kitsu, Animechan/Nekos.best) for richer game modes and fallback resilience.
+- [ ] **Opening / Ending Blind Test (AnimeThemes.moe API):** Guess the anime from short audio/video clips of its official openings and endings.
+- [ ] **Quote & GIF Guess (Animechan / Reaction APIs):** Identify the character or series behind iconic quotes and animated reaction GIFs.
+- [ ] **Six Degrees of Anime:** Connect two seemingly unrelated anime in the fewest possible hops using shared studios, voice actors, or franchise relations.
+- [ ] **List Detective:** Spot the outlier title a connected AniList user rated poorly (or dropped) among three of their highest-rated favorites.
+- [ ] **Studio Roulette:** Spin a randomized combination of animation studio, genre, or decade and name as many matching anime as possible before time runs out.
+- [ ] **Anime Draft:** Draft a 5-anime roster across 5 randomized rounds and battle against the CPU or a local opponent across AniList stat categories.
+- [ ] **Cover Puzzle:** Reconstruct scrambled anime cover art on a sliding or swappable grid in the fewest moves or fastest time.
+- [ ] **Character Silhouette:** Identify a character from a solid black silhouette that gradually reveals color and detail with each failed attempt.
+- [ ] **Color Palette Guess:** Deduce the hidden anime from the 5 dominant colors extracted from its official cover art alongside minimal metadata clues.
+- [ ] **Cast Reveal:** Identify the mystery anime as its supporting cast and voice actors are revealed one by one before reaching the main protagonists.
+- [ ] **AniWho?:** Classic "Guess Who?" deduction board where players filter 16 characters or anime by AniList attributes to isolate the secret target.
+- [ ] **AniGrid:** 3x3 Immaculate Grid-style matrix challenge where players fill each cell with a unique anime matching both row and column criteria.
+- [ ] **Profile Customization & Settings:** Dedicated user profile view to manage default AniList handles, avatars, and account preferences, alongside lifetime player statistics.
+- [ ] **Achievements & Milestone Badges:** Unlockable achievement system rewarding streaks, accuracy milestones, and mastery across individual minigames.
+- [ ] **Record Trophies & Personal Best Badges:** Visual trophy showcase and hub card badges highlighting personal high scores, podium finishes, and broken records.
 ---
 
 ## 🚀 Getting Started

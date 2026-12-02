@@ -11,6 +11,36 @@ const HANGMAN_STATS_KEY = 'hangman_stats_by_key'
 const MAX_LIVES = 5
 const POINTS_PER_REMAINING_LIFE = 10
 
+const DIFFICULTY_OPTIONS = [
+  {
+    id: 'top250',
+    label: 'Fácil · Top 250',
+    shortLabel: 'Top 250',
+    pages: 5,
+    multiplier: 1,
+    badgeText: '×1 pts',
+    activeClass: 'bg-emerald-600 text-white',
+  },
+  {
+    id: 'top500',
+    label: 'Normal · Top 500',
+    shortLabel: 'Top 500',
+    pages: 10,
+    multiplier: 1.5,
+    badgeText: '×1.5 pts',
+    activeClass: 'bg-amber-500 text-slate-950',
+  },
+  {
+    id: 'top750',
+    label: 'Difícil · Top 750',
+    shortLabel: 'Top 750',
+    pages: 15,
+    multiplier: 2,
+    badgeText: '×2 pts',
+    activeClass: 'bg-rose-600 text-white',
+  },
+]
+
 const DEFAULT_STATS = {
   played: 0,
   won: 0,
@@ -56,6 +86,7 @@ function pickRandomTarget(pool, excludeId = null) {
 function loadHangmanPool(
   source,
   mode,
+  globalPages,
   player1,
   player2,
   combineMode,
@@ -84,7 +115,7 @@ function loadHangmanPool(
       : fetchUserAnimeList(singlePlayer.name, includePlanning)
   }
 
-  return fetchHigherOrLowerPool(mode, 6)
+  return fetchHigherOrLowerPool(mode, globalPages)
 }
 
 function HangmanDrawing({ wrongCount }) {
@@ -256,6 +287,7 @@ function Hangman({
   const [source, setSource] = useState(() =>
     isMultiplayerReady ? 'multi' : 'global'
   )
+  const [difficulty, setDifficulty] = useState('top500')
   const [mode, setMode] = useState('characters')
   const [pool, setPool] = useState([])
   const [targetItem, setTargetItem] = useState(null)
@@ -278,7 +310,13 @@ function Hangman({
     }
   })
 
-  let statsKey = `global-${mode}`
+  const activeDifficulty =
+    DIFFICULTY_OPTIONS.find((opt) => opt.id === difficulty) ||
+    DIFFICULTY_OPTIONS[1]
+  const multiplier = source === 'global' ? activeDifficulty.multiplier : 1
+  const pointsPerLife = Math.round(POINTS_PER_REMAINING_LIFE * multiplier)
+
+  let statsKey = `global-${difficulty}-${mode}`
   if (source === 'multi' && isMultiplayerReady) {
     const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
     statsKey = `multi-${pair}-${combineMode}-${mode}`
@@ -307,6 +345,7 @@ function Hangman({
     loadHangmanPool(
       source,
       mode,
+      activeDifficulty.pages,
       player1,
       player2,
       combineMode,
@@ -336,7 +375,15 @@ function Hangman({
     return () => {
       isCancelled = true
     }
-  }, [source, mode, player1, player2, combineMode, includePlanning])
+  }, [
+    source,
+    mode,
+    activeDifficulty.pages,
+    player1,
+    player2,
+    combineMode,
+    includePlanning,
+  ])
 
   const getModeLabel = useCallback(() => {
     const modeName = mode === 'animes' ? 'Animes' : 'Personajes'
@@ -346,8 +393,8 @@ function Hangman({
     if (source === 'user' && singlePlayer) {
       return `Lista @${singlePlayer.name} · ${modeName}`
     }
-    return `Global (Top 300) · ${modeName}`
-  }, [source, mode, combineMode, singlePlayer])
+    return `Global (${activeDifficulty.shortLabel}) · ${modeName}`
+  }, [source, activeDifficulty.shortLabel, mode, combineMode, singlePlayer])
 
   const handleGuessChar = useCallback(
     async (rawChar) => {
@@ -370,7 +417,9 @@ function Hangman({
         )
         if (allFound) {
           const livesRemaining = MAX_LIVES - wrongGuesses
-          const earnedPoints = livesRemaining * POINTS_PER_REMAINING_LIFE
+          const earnedPoints = Math.round(
+            livesRemaining * POINTS_PER_REMAINING_LIFE * multiplier
+          )
 
           if (versus?.enabled) {
             versus.onAwardPoints(versus.currentTurn, earnedPoints)
@@ -396,6 +445,8 @@ function Hangman({
               details: {
                 streak: nextStreak,
                 correct: nextStreak,
+                difficulty: source === 'global' ? difficulty : 'list',
+                multiplier,
                 lastTarget: targetItem.name,
               },
             })
@@ -431,6 +482,9 @@ function Hangman({
       versus,
       onSaveScore,
       getModeLabel,
+      multiplier,
+      source,
+      difficulty,
     ]
   )
 
@@ -457,6 +511,7 @@ function Hangman({
     loadHangmanPool(
       source,
       mode,
+      activeDifficulty.pages,
       player1,
       player2,
       combineMode,
@@ -497,6 +552,22 @@ function Hangman({
     setAnimeHintUsed(false)
     setStatus('playing')
     setSource(newSource)
+  }
+
+  function handleSelectDifficulty(newDifficulty) {
+    if (newDifficulty === difficulty || loading) return
+
+    setLoading(true)
+    setError(null)
+    setGuessedChars([])
+    setWrongGuesses(0)
+    setRunStreak(0)
+    setRunScore(0)
+    setScoreRowId(null)
+    setImageHintUsed(false)
+    setAnimeHintUsed(false)
+    setStatus('playing')
+    setDifficulty(newDifficulty)
   }
 
   function handleSelectMode(newMode) {
@@ -548,7 +619,9 @@ function Hangman({
 
     if (allFound) {
       const livesRemaining = MAX_LIVES - nextWrong
-      const earnedPoints = livesRemaining * POINTS_PER_REMAINING_LIFE
+      const earnedPoints = Math.round(
+        livesRemaining * POINTS_PER_REMAINING_LIFE * multiplier
+      )
 
       if (versus?.enabled) {
         versus.onAwardPoints(versus.currentTurn, earnedPoints)
@@ -574,6 +647,8 @@ function Hangman({
           details: {
             streak: nextStreak,
             correct: nextStreak,
+            difficulty: source === 'global' ? difficulty : 'list',
+            multiplier,
             lastTarget: targetItem.name,
           },
         })
@@ -629,7 +704,7 @@ function Hangman({
   }
 
   const livesLeft = MAX_LIVES - wrongGuesses
-  const earnedVersusPoints = livesLeft * POINTS_PER_REMAINING_LIFE
+  const earnedRoundPoints = livesLeft * pointsPerLife
   const isGameOver = status !== 'playing'
 
   const normalizedTarget = targetItem ? normalizeText(targetItem.name) : ''
@@ -641,87 +716,112 @@ function Hangman({
 
   return (
     <div className="space-y-6">
-      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row gap-3 justify-between items-center">
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
-            Origen:
-          </span>
-          <button
-            onClick={() => handleSelectSource('global')}
-            disabled={loading}
-            className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-              source === 'global'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            🌍 Global (Top 300)
-          </button>
-          <button
-            onClick={() => handleSelectSource('user')}
-            disabled={loading || !singlePlayer}
-            title={
-              singlePlayer
-                ? `Jugar con la lista de ${singlePlayer.name}`
-                : 'Conecta un usuario de AniList arriba primero'
-            }
-            className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
-              !singlePlayer
-                ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
-                : source === 'user'
-                  ? 'bg-emerald-600 text-white cursor-pointer'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
-            }`}
-          >
-            📋{' '}
-            {singlePlayer
-              ? `Lista de @${singlePlayer.name}`
-              : 'Tu lista (conecta arriba)'}
-          </button>
-
-          {isMultiplayerReady && (
+      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row gap-3 justify-between items-center">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+              Origen:
+            </span>
             <button
-              onClick={() => handleSelectSource('multi')}
+              onClick={() => handleSelectSource('global')}
               disabled={loading}
               className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-                source === 'multi'
+                source === 'global'
                   ? 'bg-emerald-600 text-white'
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
               }`}
             >
-              👥 J1 + J2 ({combineMode === 'common' ? 'En común' : 'Cualquiera'}
-              )
+              🌍 Global ({activeDifficulty.shortLabel})
             </button>
-          )}
+            <button
+              onClick={() => handleSelectSource('user')}
+              disabled={loading || !singlePlayer}
+              title={
+                singlePlayer
+                  ? `Jugar con la lista de ${singlePlayer.name}`
+                  : 'Conecta un usuario de AniList arriba primero'
+              }
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
+                !singlePlayer
+                  ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
+                  : source === 'user'
+                    ? 'bg-emerald-600 text-white cursor-pointer'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
+              }`}
+            >
+              📋{' '}
+              {singlePlayer
+                ? `Lista de @${singlePlayer.name}`
+                : 'Tu lista (conecta arriba)'}
+            </button>
+
+            {isMultiplayerReady && (
+              <button
+                onClick={() => handleSelectSource('multi')}
+                disabled={loading}
+                className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                  source === 'multi'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                👥 J1 + J2 (
+                {combineMode === 'common' ? 'En común' : 'Cualquiera'})
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+              Modo:
+            </span>
+            <button
+              onClick={() => handleSelectMode('characters')}
+              disabled={loading}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                mode === 'characters'
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              👤 Personajes
+            </button>
+            <button
+              onClick={() => handleSelectMode('animes')}
+              disabled={loading}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                mode === 'animes'
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              🎬 Animes
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
-            Modo:
-          </span>
-          <button
-            onClick={() => handleSelectMode('characters')}
-            disabled={loading}
-            className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-              mode === 'characters'
-                ? 'bg-rose-600 text-white'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            👤 Personajes
-          </button>
-          <button
-            onClick={() => handleSelectMode('animes')}
-            disabled={loading}
-            className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-              mode === 'animes'
-                ? 'bg-rose-600 text-white'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            🎬 Animes
-          </button>
-        </div>
+        {source === 'global' && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
+            <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+              Dificultad:
+            </span>
+            {DIFFICULTY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => handleSelectDifficulty(opt.id)}
+                disabled={loading}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  difficulty === opt.id
+                    ? opt.activeClass
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                {opt.label}{' '}
+                <span className="opacity-80">({opt.badgeText})</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -749,6 +849,18 @@ function Hangman({
                 )}
               </span>
               <strong className="text-rose-400">({livesLeft}/5)</strong>
+            </div>
+
+            <div className="px-4 py-2 rounded-xl bg-slate-900 border border-lime-500/30 text-sm">
+              Valor actual:{' '}
+              <strong className="text-lime-400">
+                {earnedRoundPoints} pts
+              </strong>
+              {multiplier > 1 && (
+                <span className="ml-1.5 text-[11px] font-bold text-amber-300">
+                  (×{multiplier})
+                </span>
+              )}
             </div>
 
             {!versus?.enabled && (
@@ -971,7 +1083,7 @@ function Hangman({
                   ? versus?.enabled
                     ? `¡@${activePlayer?.name} acertó con ${livesLeft} ${
                         livesLeft === 1 ? 'vida' : 'vidas'
-                      }! (+${earnedVersusPoints} pts)`
+                      }! (+${earnedRoundPoints} pts)`
                     : `¡Salvado! Racha: ${runStreak} (${runScore} pts)`
                   : versus?.enabled
                     ? `¡Oh no! 0 pts para @${activePlayer?.name}.`

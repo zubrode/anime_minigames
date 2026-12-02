@@ -7,8 +7,38 @@ import {
 
 const TIMELINE_STATS_KEY = 'anime_timeline_stats_by_key'
 const TIMELINE_TARGET = 10 // 1 de referencia inicial + 9 aciertos = 10 en la línea temporal
-const POINTS_PER_CORRECT = 15
-const COMPLETION_BONUS = 25
+const BASE_POINTS_PER_CORRECT = 15
+const BASE_COMPLETION_BONUS = 25
+
+const DIFFICULTY_OPTIONS = [
+  {
+    id: 'top250',
+    label: 'Fácil · Top 250',
+    shortLabel: 'Top 250',
+    pages: 5,
+    multiplier: 1,
+    badgeText: '×1 pts',
+    activeClass: 'bg-emerald-600 text-white',
+  },
+  {
+    id: 'top500',
+    label: 'Normal · Top 500',
+    shortLabel: 'Top 500',
+    pages: 10,
+    multiplier: 1.5,
+    badgeText: '×1.5 pts',
+    activeClass: 'bg-amber-500 text-slate-950',
+  },
+  {
+    id: 'top750',
+    label: 'Difícil · Top 750',
+    shortLabel: 'Top 750',
+    pages: 15,
+    multiplier: 2,
+    badgeText: '×2 pts',
+    activeClass: 'bg-rose-600 text-white',
+  },
+]
 
 const DEFAULT_STATS = {
   played: 0,
@@ -142,6 +172,7 @@ function createInitialRound(pool) {
 function loadTimelinePool(
   source,
   mode,
+  globalPages,
   player1,
   player2,
   combineMode,
@@ -162,7 +193,7 @@ function loadTimelinePool(
     return fetchTimelineUserPool(singlePlayer.name, mode, includePlanning)
   }
 
-  return fetchTimelineGlobalPool(mode)
+  return fetchTimelineGlobalPool(mode, globalPages)
 }
 
 function AnimeTimeline({
@@ -179,6 +210,7 @@ function AnimeTimeline({
   const [source, setSource] = useState(() =>
     isMultiplayerReady ? 'multi' : 'global'
   )
+  const [difficulty, setDifficulty] = useState('top500')
   const [mode, setMode] = useState('animes')
   const [pool, setPool] = useState([])
   const [timeline, setTimeline] = useState([])
@@ -213,7 +245,14 @@ function AnimeTimeline({
   const slotRefs = useRef([])
   const keyActionRef = useRef(null)
 
-  let statsKey = `${source}-${mode}`
+  const activeDifficulty =
+    DIFFICULTY_OPTIONS.find((opt) => opt.id === difficulty) ||
+    DIFFICULTY_OPTIONS[1]
+  const multiplier = source === 'global' ? activeDifficulty.multiplier : 1
+  const pointsPerCorrect = Math.round(BASE_POINTS_PER_CORRECT * multiplier)
+  const completionBonus = Math.round(BASE_COMPLETION_BONUS * multiplier)
+
+  let statsKey = `global-${difficulty}-${mode}`
   if (source === 'multi' && isMultiplayerReady) {
     const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
     statsKey = `multi-${pair}-${combineMode}-${mode}`
@@ -233,6 +272,7 @@ function AnimeTimeline({
     loadTimelinePool(
       source,
       mode,
+      activeDifficulty.pages,
       player1,
       player2,
       combineMode,
@@ -268,7 +308,15 @@ function AnimeTimeline({
     return () => {
       isCancelled = true
     }
-  }, [source, mode, player1, player2, combineMode, includePlanning])
+  }, [
+    source,
+    mode,
+    activeDifficulty.pages,
+    player1,
+    player2,
+    combineMode,
+    includePlanning,
+  ])
 
   useEffect(() => {
     const el = slotRefs.current[selectedSlot]
@@ -289,7 +337,7 @@ function AnimeTimeline({
     if (source === 'user' && singlePlayer) {
       return `Lista @${singlePlayer.name} · ${typeText}`
     }
-    return `Global · ${typeText}`
+    return `Global (${activeDifficulty.shortLabel}) · ${typeText}`
   }
 
   function saveStats(updatedStats) {
@@ -305,6 +353,7 @@ function AnimeTimeline({
     loadTimelinePool(
       source,
       mode,
+      activeDifficulty.pages,
       player1,
       player2,
       combineMode,
@@ -343,6 +392,14 @@ function AnimeTimeline({
     setLoading(true)
     setError(null)
     setSource(newSource)
+  }
+
+  function handleSelectDifficulty(newDifficulty) {
+    if (newDifficulty === difficulty || loading) return
+
+    setLoading(true)
+    setError(null)
+    setDifficulty(newDifficulty)
   }
 
   function handleSelectMode(newMode) {
@@ -413,7 +470,7 @@ function AnimeTimeline({
 
       const completed = nextTimeline.length >= TIMELINE_TARGET
       const pointsEarned =
-        POINTS_PER_CORRECT + (completed ? COMPLETION_BONUS : 0)
+        pointsPerCorrect + (completed ? completionBonus : 0)
       const nextRoundScore = roundScore + pointsEarned
 
       setTimeline(nextTimeline)
@@ -436,6 +493,8 @@ function AnimeTimeline({
             correct: nextCorrect,
             timelineLength: nextTimeline.length,
             completed,
+            difficulty: source === 'global' ? difficulty : 'list',
+            multiplier,
           },
         })
         if (newRowId) setScoreRowId(newRowId)
@@ -487,7 +546,6 @@ function AnimeTimeline({
       return
     }
 
-    // Fallo al colocar la carta
     const correctWhere = describeCorrectPosition(timeline, currentCard)
     const releaseText = formatReleaseDate(currentCard.startDate)
 
@@ -519,7 +577,6 @@ function AnimeTimeline({
       return
     }
 
-    // Sin vidas -> Fin de partida
     setFeedback({
       type: 'loss',
       message: `💥 ${currentCard.name} salió el ${releaseText} (iba ${correctWhere}).`,
@@ -538,7 +595,8 @@ function AnimeTimeline({
 
   useEffect(() => {
     keyActionRef.current = {
-      canPlay: status === 'playing' && !loading && !error && Boolean(currentCard),
+      canPlay:
+        status === 'playing' && !loading && !error && Boolean(currentCard),
       timelineLength: timeline.length,
       selectedSlot,
       placeAtSelected: () => handlePlaceCard(selectedSlot),
@@ -560,7 +618,10 @@ function AnimeTimeline({
         event.preventDefault()
         setSelectedSlot((prev) => Math.min(state.timelineLength, prev + 1))
       } else if (event.key === 'Enter') {
-        if (tag === 'BUTTON' && document.activeElement?.dataset?.timelineSlot !== 'true') {
+        if (
+          tag === 'BUTTON' &&
+          document.activeElement?.dataset?.timelineSlot !== 'true'
+        ) {
           return
         }
         event.preventDefault()
@@ -588,7 +649,7 @@ function AnimeTimeline({
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            🌍 Global
+            🌍 Global ({activeDifficulty.shortLabel})
           </button>
 
           <button
@@ -628,6 +689,29 @@ function AnimeTimeline({
           )}
         </div>
 
+        {source === 'global' && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
+            <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+              Dificultad:
+            </span>
+            {DIFFICULTY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => handleSelectDifficulty(opt.id)}
+                disabled={loading}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  difficulty === opt.id
+                    ? opt.activeClass
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                {opt.label}{' '}
+                <span className="opacity-80">({opt.badgeText})</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
           <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
             Categoría:
@@ -659,7 +743,7 @@ function AnimeTimeline({
 
       {loading ? (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-300">
-          Ordenando fechas cronológicas desde AniList...
+          Ordenando fechas cronológicas...
         </div>
       ) : error ? (
         <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-6 text-center text-red-300">
@@ -679,6 +763,16 @@ function AnimeTimeline({
               <strong className="text-sky-300">
                 {timeline.length} / {TIMELINE_TARGET}
               </strong>
+            </div>
+
+            <div className="px-4 py-2 rounded-xl bg-slate-900 border border-lime-500/30 text-sm">
+              Por acierto:{' '}
+              <strong className="text-lime-400">+{pointsPerCorrect} pts</strong>
+              {multiplier > 1 && (
+                <span className="ml-1.5 text-[11px] font-bold text-amber-300">
+                  (×{multiplier})
+                </span>
+              )}
             </div>
 
             <div className="px-4 py-2 rounded-xl bg-slate-900 border border-rose-500/30 text-sm flex items-center gap-2">

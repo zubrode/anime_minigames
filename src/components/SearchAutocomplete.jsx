@@ -26,6 +26,11 @@ const THEME_STYLES = {
     activeItem: 'bg-emerald-600/30 border-l-2 border-l-emerald-400',
     hoverItem: 'hover:bg-emerald-600/20',
   },
+  amber: {
+    input: 'border-amber-500/40 focus:border-amber-400',
+    activeItem: 'bg-amber-600/30 border-l-2 border-l-amber-400',
+    hoverItem: 'hover:bg-amber-600/20',
+  },
 }
 
 function getFilteredSuggestions(items, query, guessedIds, mode) {

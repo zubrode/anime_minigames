@@ -9,6 +9,36 @@ import {
 const SYNOPSIS_STATS_KEY = 'synopsis_stats_by_key'
 const MAX_ATTEMPTS = 5
 
+const DIFFICULTY_OPTIONS = [
+  {
+    id: 'top250',
+    label: 'Fácil · Top 250',
+    shortLabel: 'Top 250',
+    pages: 5,
+    multiplier: 1,
+    badgeText: '×1 pts',
+    activeClass: 'bg-emerald-600 text-white',
+  },
+  {
+    id: 'top500',
+    label: 'Normal · Top 500',
+    shortLabel: 'Top 500',
+    pages: 10,
+    multiplier: 1.5,
+    badgeText: '×1.5 pts',
+    activeClass: 'bg-amber-500 text-slate-950',
+  },
+  {
+    id: 'top750',
+    label: 'Difícil · Top 750',
+    shortLabel: 'Top 750',
+    pages: 15,
+    multiplier: 2,
+    badgeText: '×2 pts',
+    activeClass: 'bg-rose-600 text-white',
+  },
+]
+
 const DEFAULT_STATS = {
   played: 0,
   won: 0,
@@ -272,6 +302,7 @@ function createSynopsisRound(validPool, excludeId = null) {
 
 async function loadSynopsisPools(
   source,
+  globalPages,
   player1,
   player2,
   combineMode,
@@ -290,7 +321,7 @@ async function loadSynopsisPools(
     if (source === 'user' && singlePlayer) {
       rawPool = await fetchUserAniCardPool(singlePlayer.name, includePlanning)
     } else {
-      rawPool = await fetchAniCardPool(6)
+      rawPool = await fetchAniCardPool(globalPages)
     }
   }
 
@@ -324,6 +355,7 @@ function Synopsis({
   const [source, setSource] = useState(() =>
     isMultiplayerReady ? 'multi' : 'global'
   )
+  const [difficulty, setDifficulty] = useState('top500')
   const [searchPool, setSearchPool] = useState([])
   const [validPool, setValidPool] = useState([])
   const [round, setRound] = useState(null)
@@ -345,7 +377,12 @@ function Synopsis({
     }
   })
 
-  let statsKey = 'global'
+  const activeDifficulty =
+    DIFFICULTY_OPTIONS.find((opt) => opt.id === difficulty) ||
+    DIFFICULTY_OPTIONS[1]
+  const multiplier = source === 'global' ? activeDifficulty.multiplier : 1
+
+  let statsKey = `global-${difficulty}`
   if (source === 'multi' && isMultiplayerReady) {
     const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
     statsKey = `multi-${pair}-${combineMode}`
@@ -362,7 +399,14 @@ function Synopsis({
   useEffect(() => {
     let isCancelled = false
 
-    loadSynopsisPools(source, player1, player2, combineMode, includePlanning)
+    loadSynopsisPools(
+      source,
+      activeDifficulty.pages,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         if (isCancelled) return
         setSearchPool(data.searchPool)
@@ -387,7 +431,14 @@ function Synopsis({
     return () => {
       isCancelled = true
     }
-  }, [source, player1, player2, combineMode, includePlanning])
+  }, [
+    source,
+    activeDifficulty.pages,
+    player1,
+    player2,
+    combineMode,
+    includePlanning,
+  ])
 
   function getModeLabel() {
     if (source === 'multi') {
@@ -396,14 +447,21 @@ function Synopsis({
     if (source === 'user' && singlePlayer) {
       return `Lista @${singlePlayer.name}`
     }
-    return 'Global (Top 300)'
+    return `Global (${activeDifficulty.shortLabel})`
   }
 
   function handleRetry() {
     setLoading(true)
     setError(null)
 
-    loadSynopsisPools(source, player1, player2, combineMode, includePlanning)
+    loadSynopsisPools(
+      source,
+      activeDifficulty.pages,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         setSearchPool(data.searchPool)
         setValidPool(data.validPool)
@@ -440,6 +498,21 @@ function Synopsis({
     setSource(newSource)
   }
 
+  function handleSelectDifficulty(newDifficulty) {
+    if (newDifficulty === difficulty || loading) return
+
+    setLoading(true)
+    setError(null)
+    setAttempts([])
+    setRunStreak(0)
+    setRunScore(0)
+    setScoreRowId(null)
+    setPickedWordIndex(null)
+    setIsPickMode(false)
+    setStatus('playing')
+    setDifficulty(newDifficulty)
+  }
+
   function saveStats(updatedStats) {
     const nextStatsByKey = { ...statsByKey, [statsKey]: updatedStats }
     setStatsByKey(nextStatsByKey)
@@ -463,7 +536,9 @@ function Synopsis({
     setIsPickMode(false)
 
     if (isCorrect) {
-      const earnedPoints = (MAX_ATTEMPTS - attempts.length) * 20
+      const earnedPoints = Math.round(
+        (MAX_ATTEMPTS - attempts.length) * 20 * multiplier
+      )
       if (versus?.enabled) {
         versus.onAwardPoints(versus.currentTurn, earnedPoints)
       } else {
@@ -488,6 +563,8 @@ function Synopsis({
           details: {
             streak: nextStreak,
             correct: nextStreak,
+            difficulty: source === 'global' ? difficulty : 'list',
+            multiplier,
             lastAnime: round.anime.title.romaji,
           },
         })
@@ -560,7 +637,12 @@ function Synopsis({
   const isGameOver = status !== 'playing'
   const currentTier = Math.min(attempts.length, 4)
   const visiblePercent = isGameOver ? 100 : (currentTier + 1) * 20
-  const potentialPoints = (MAX_ATTEMPTS - attempts.length) * 20
+  const potentialPoints = Math.round(
+    (MAX_ATTEMPTS - attempts.length) * 20 * multiplier
+  )
+  const wonPoints = Math.round(
+    (MAX_ATTEMPTS - (attempts.length - 1)) * 20 * multiplier
+  )
   const wordHintUsed = pickedWordIndex !== null
   const hasHiddenWords =
     round &&
@@ -574,56 +656,81 @@ function Synopsis({
 
   return (
     <div className="space-y-6">
-      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-center gap-3">
-        <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
-          Origen:
-        </span>
-        <button
-          onClick={() => handleSelectSource('global')}
-          disabled={loading}
-          className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-            source === 'global'
-              ? 'bg-emerald-600 text-white'
-              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-          }`}
-        >
-          🌍 Global (Top 300)
-        </button>
-
-        <button
-          onClick={() => handleSelectSource('user')}
-          disabled={loading || !singlePlayer}
-          title={
-            singlePlayer
-              ? `Jugar con la lista de ${singlePlayer.name}`
-              : 'Conecta un usuario de AniList arriba primero'
-          }
-          className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
-            !singlePlayer
-              ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
-              : source === 'user'
-                ? 'bg-emerald-600 text-white cursor-pointer'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
-          }`}
-        >
-          📋{' '}
-          {singlePlayer
-            ? `Lista de @${singlePlayer.name}`
-            : 'Tu lista (conecta arriba)'}
-        </button>
-
-        {isMultiplayerReady && (
+      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+            Origen:
+          </span>
           <button
-            onClick={() => handleSelectSource('multi')}
+            onClick={() => handleSelectSource('global')}
             disabled={loading}
             className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-              source === 'multi'
+              source === 'global'
                 ? 'bg-emerald-600 text-white'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            👥 J1 + J2 ({combineMode === 'common' ? 'En común' : 'Cualquiera'})
+            🌍 Global ({activeDifficulty.shortLabel})
           </button>
+
+          <button
+            onClick={() => handleSelectSource('user')}
+            disabled={loading || !singlePlayer}
+            title={
+              singlePlayer
+                ? `Jugar con la lista de ${singlePlayer.name}`
+                : 'Conecta un usuario de AniList arriba primero'
+            }
+            className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
+              !singlePlayer
+                ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
+                : source === 'user'
+                  ? 'bg-emerald-600 text-white cursor-pointer'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
+            }`}
+          >
+            📋{' '}
+            {singlePlayer
+              ? `Lista de @${singlePlayer.name}`
+              : 'Tu lista (conecta arriba)'}
+          </button>
+
+          {isMultiplayerReady && (
+            <button
+              onClick={() => handleSelectSource('multi')}
+              disabled={loading}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                source === 'multi'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              👥 J1 + J2 ({combineMode === 'common' ? 'En común' : 'Cualquiera'})
+            </button>
+          )}
+        </div>
+
+        {source === 'global' && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
+            <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+              Dificultad:
+            </span>
+            {DIFFICULTY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => handleSelectDifficulty(opt.id)}
+                disabled={loading}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  difficulty === opt.id
+                    ? opt.activeClass
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                {opt.label}{' '}
+                <span className="opacity-80">({opt.badgeText})</span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
@@ -656,6 +763,11 @@ function Synopsis({
             <div className="px-4 py-2 rounded-xl bg-slate-900 border border-lime-500/30 text-sm">
               Valor actual:{' '}
               <strong className="text-lime-400">{potentialPoints} pts</strong>
+              {multiplier > 1 && (
+                <span className="ml-1.5 text-[11px] font-bold text-amber-300">
+                  (×{multiplier})
+                </span>
+              )}
             </div>
 
             {!versus?.enabled && (
@@ -841,7 +953,11 @@ function Synopsis({
               mode="anime"
               theme="cyan"
               onSelect={handleGuessAnime}
-              placeholder="Escribe el nombre del anime..."
+              placeholder={
+                source === 'global'
+                  ? `Escribe el nombre del anime (${activeDifficulty.shortLabel})...`
+                  : 'Escribe el nombre del anime...'
+              }
               rightAction={
                 <button
                   type="button"
@@ -867,7 +983,7 @@ function Synopsis({
               >
                 {status === 'won'
                   ? versus?.enabled
-                    ? `¡@${activePlayer?.name} lo adivinó con el ${visiblePercent}% visible! (+${(MAX_ATTEMPTS - (attempts.length - 1)) * 20} pts)`
+                    ? `¡@${activePlayer?.name} lo adivinó con el ${visiblePercent}% visible! (+${wonPoints} pts)`
                     : `¡Acertaste! Racha: ${runStreak} (${runScore} pts)`
                   : versus?.enabled
                     ? `¡Fallaste con toda la sinopsis! 0 pts para @${activePlayer?.name}.`

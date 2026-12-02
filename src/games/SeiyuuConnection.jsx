@@ -6,7 +6,37 @@ import {
 } from '../services/anilistApi'
 
 const SEIYUU_STATS_KEY = 'seiyuu_stats_by_key'
-const VERSUS_POINTS_PER_HIT = 20
+const BASE_POINTS_PER_HIT = 20
+
+const DIFFICULTY_OPTIONS = [
+  {
+    id: 'top150',
+    label: 'Fácil · Top 150 animes',
+    shortLabel: 'Top 150',
+    ratio: 0.375,
+    multiplier: 1,
+    badgeText: '×1 pts',
+    activeClass: 'bg-emerald-600 text-white',
+  },
+  {
+    id: 'top275',
+    label: 'Normal · Top 275 animes',
+    shortLabel: 'Top 275',
+    ratio: 0.6875,
+    multiplier: 1.5,
+    badgeText: '×1.5 pts',
+    activeClass: 'bg-amber-500 text-slate-950',
+  },
+  {
+    id: 'top400',
+    label: 'Difícil · Top 400 animes',
+    shortLabel: 'Top 400',
+    ratio: 1,
+    multiplier: 2,
+    badgeText: '×2 pts',
+    activeClass: 'bg-rose-600 text-white',
+  },
+]
 
 const DEFAULT_STATS = {
   played: 0,
@@ -24,6 +54,44 @@ function shuffleArray(list) {
     copy[j] = temp
   }
   return copy
+}
+
+function sliceDatasetByRatio(dataset, ratio) {
+  if (!dataset || ratio >= 1) return dataset
+
+  const limit = Math.max(20, Math.floor(dataset.characters.length * ratio))
+  const characters = dataset.characters.slice(0, limit)
+
+  const vaGroups = new Map()
+  for (const char of characters) {
+    const vaId = char.primaryVa.id
+    if (!vaGroups.has(vaId)) {
+      vaGroups.set(vaId, [])
+    }
+    vaGroups.get(vaId).push(char)
+  }
+
+  const validPromptIds = []
+  for (const char of characters) {
+    const sameVaChars = vaGroups.get(char.primaryVa.id) || []
+    const hasPartner = sameVaChars.some(
+      (other) => other.id !== char.id && other.name !== char.name
+    )
+    if (!hasPartner) continue
+
+    const distractorsCount = characters.filter(
+      (other) =>
+        other.id !== char.id &&
+        !other.vaIds.some((id) => char.vaIds.includes(id))
+    ).length
+
+    if (distractorsCount >= 3) {
+      validPromptIds.push(char.id)
+    }
+  }
+
+  if (validPromptIds.length === 0) return dataset
+  return { characters, validPromptIds }
 }
 
 function generateSeiyuuQuestion(dataset, usedPromptIds = []) {
@@ -82,8 +150,9 @@ function generateSeiyuuQuestion(dataset, usedPromptIds = []) {
   }
 }
 
-function loadSeiyuuDataset(
+async function loadSeiyuuDataset(
   source,
+  difficultyRatio,
   player1,
   player2,
   combineMode,
@@ -103,7 +172,8 @@ function loadSeiyuuDataset(
     return fetchUserSeiyuuDataset(singlePlayer.name, includePlanning)
   }
 
-  return fetchSeiyuuGlobalDataset(3)
+  const fullDataset = await fetchSeiyuuGlobalDataset(8)
+  return sliceDatasetByRatio(fullDataset, difficultyRatio)
 }
 
 function SeiyuuConnection({
@@ -120,6 +190,7 @@ function SeiyuuConnection({
   const [source, setSource] = useState(() =>
     isMultiplayerReady ? 'multi' : 'global'
   )
+  const [difficulty, setDifficulty] = useState('top275')
   const [dataset, setDataset] = useState(null)
   const [question, setQuestion] = useState(null)
   const [usedPromptIds, setUsedPromptIds] = useState([])
@@ -137,7 +208,13 @@ function SeiyuuConnection({
     }
   })
 
-  let statsKey = 'global'
+  const activeDifficulty =
+    DIFFICULTY_OPTIONS.find((opt) => opt.id === difficulty) ||
+    DIFFICULTY_OPTIONS[1]
+  const multiplier = source === 'global' ? activeDifficulty.multiplier : 1
+  const pointsPerHit = Math.round(BASE_POINTS_PER_HIT * multiplier)
+
+  let statsKey = `global-${difficulty}`
   if (source === 'multi' && isMultiplayerReady) {
     const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
     statsKey = `multi-${pair}-${combineMode}`
@@ -154,7 +231,14 @@ function SeiyuuConnection({
   useEffect(() => {
     let isCancelled = false
 
-    loadSeiyuuDataset(source, player1, player2, combineMode, includePlanning)
+    loadSeiyuuDataset(
+      source,
+      activeDifficulty.ratio,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         if (isCancelled) return
         const firstQuestion = generateSeiyuuQuestion(data, [])
@@ -176,7 +260,14 @@ function SeiyuuConnection({
     return () => {
       isCancelled = true
     }
-  }, [source, player1, player2, combineMode, includePlanning])
+  }, [
+    source,
+    activeDifficulty.ratio,
+    player1,
+    player2,
+    combineMode,
+    includePlanning,
+  ])
 
   function getModeLabel() {
     if (source === 'multi') {
@@ -185,14 +276,21 @@ function SeiyuuConnection({
     if (source === 'user' && singlePlayer) {
       return `Lista @${singlePlayer.name}`
     }
-    return 'Global (Top 150 animes)'
+    return `Global (${activeDifficulty.shortLabel} animes)`
   }
 
   function handleRetry() {
     setLoading(true)
     setError(null)
 
-    loadSeiyuuDataset(source, player1, player2, combineMode, includePlanning)
+    loadSeiyuuDataset(
+      source,
+      activeDifficulty.ratio,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         const firstQuestion = generateSeiyuuQuestion(data, [])
         setDataset(data)
@@ -222,6 +320,17 @@ function SeiyuuConnection({
     setSource(newSource)
   }
 
+  function handleSelectDifficulty(newDifficulty) {
+    if (newDifficulty === difficulty || loading) return
+
+    setLoading(true)
+    setError(null)
+    setSelectedOptionId(null)
+    setCurrentStreak(0)
+    setScoreRowId(null)
+    setDifficulty(newDifficulty)
+  }
+
   function saveStats(updatedStats) {
     const nextStatsByKey = { ...statsByKey, [statsKey]: updatedStats }
     setStatsByKey(nextStatsByKey)
@@ -236,11 +345,11 @@ function SeiyuuConnection({
 
     if (isCorrect) {
       if (versus?.enabled) {
-        versus.onAwardPoints(versus.currentTurn, VERSUS_POINTS_PER_HIT)
+        versus.onAwardPoints(versus.currentTurn, pointsPerHit)
       } else {
         const nextStreak = currentStreak + 1
         setCurrentStreak(nextStreak)
-        const totalPoints = nextStreak * VERSUS_POINTS_PER_HIT
+        const totalPoints = nextStreak * pointsPerHit
 
         saveStats({
           played: stats.played + 1,
@@ -257,6 +366,8 @@ function SeiyuuConnection({
           details: {
             streak: nextStreak,
             correct: nextStreak,
+            difficulty: source === 'global' ? difficulty : 'list',
+            multiplier,
             lastPrompt: question.promptChar.name,
             lastSeiyuu: question.voiceActor.name,
           },
@@ -298,56 +409,81 @@ function SeiyuuConnection({
 
   return (
     <div className="space-y-6">
-      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-center gap-3">
-        <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
-          Origen:
-        </span>
-        <button
-          onClick={() => handleSelectSource('global')}
-          disabled={loading}
-          className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-            source === 'global'
-              ? 'bg-emerald-600 text-white'
-              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-          }`}
-        >
-          🌍 Global (Top 150 animes)
-        </button>
-
-        <button
-          onClick={() => handleSelectSource('user')}
-          disabled={loading || !singlePlayer}
-          title={
-            singlePlayer
-              ? `Jugar con la lista de ${singlePlayer.name}`
-              : 'Conecta un usuario de AniList arriba primero'
-          }
-          className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
-            !singlePlayer
-              ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
-              : source === 'user'
-                ? 'bg-emerald-600 text-white cursor-pointer'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
-          }`}
-        >
-          📋{' '}
-          {singlePlayer
-            ? `Lista de @${singlePlayer.name}`
-            : 'Tu lista (conecta arriba)'}
-        </button>
-
-        {isMultiplayerReady && (
+      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+            Origen:
+          </span>
           <button
-            onClick={() => handleSelectSource('multi')}
+            onClick={() => handleSelectSource('global')}
             disabled={loading}
             className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-              source === 'multi'
+              source === 'global'
                 ? 'bg-emerald-600 text-white'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            👥 J1 + J2 ({combineMode === 'common' ? 'En común' : 'Cualquiera'})
+            🌍 Global ({activeDifficulty.shortLabel} animes)
           </button>
+
+          <button
+            onClick={() => handleSelectSource('user')}
+            disabled={loading || !singlePlayer}
+            title={
+              singlePlayer
+                ? `Jugar con la lista de ${singlePlayer.name}`
+                : 'Conecta un usuario de AniList arriba primero'
+            }
+            className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
+              !singlePlayer
+                ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
+                : source === 'user'
+                  ? 'bg-emerald-600 text-white cursor-pointer'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
+            }`}
+          >
+            📋{' '}
+            {singlePlayer
+              ? `Lista de @${singlePlayer.name}`
+              : 'Tu lista (conecta arriba)'}
+          </button>
+
+          {isMultiplayerReady && (
+            <button
+              onClick={() => handleSelectSource('multi')}
+              disabled={loading}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                source === 'multi'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              👥 J1 + J2 ({combineMode === 'common' ? 'En común' : 'Cualquiera'})
+            </button>
+          )}
+        </div>
+
+        {source === 'global' && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
+            <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+              Dificultad:
+            </span>
+            {DIFFICULTY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => handleSelectDifficulty(opt.id)}
+                disabled={loading}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  difficulty === opt.id
+                    ? opt.activeClass
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                {opt.label}{' '}
+                <span className="opacity-80">({opt.badgeText})</span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
@@ -368,15 +504,26 @@ function SeiyuuConnection({
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-center gap-3">
+            <div className="px-4 py-2 rounded-xl bg-slate-900 border border-lime-500/30 text-sm">
+              Por acierto:{' '}
+              <strong className="text-lime-400">+{pointsPerHit} pts</strong>
+              {multiplier > 1 && (
+                <span className="ml-1.5 text-[11px] font-bold text-amber-300">
+                  (×{multiplier})
+                </span>
+              )}
+            </div>
+
             {!versus?.enabled && (
               <>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
                   Racha actual:{' '}
                   <strong className="text-emerald-400">
-                    {currentStreak} {currentStreak === 1 ? 'acierto' : 'aciertos'}
+                    {currentStreak}{' '}
+                    {currentStreak === 1 ? 'acierto' : 'aciertos'}
                   </strong>{' '}
                   <span className="text-xs text-slate-400">
-                    ({currentStreak * VERSUS_POINTS_PER_HIT} pts)
+                    ({currentStreak * pointsPerHit} pts)
                   </span>
                 </div>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
@@ -385,7 +532,7 @@ function SeiyuuConnection({
                     {stats.bestStreak}
                   </strong>{' '}
                   <span className="text-xs text-slate-400">
-                    ({stats.bestStreak * VERSUS_POINTS_PER_HIT} pts)
+                    ({stats.bestStreak * pointsPerHit} pts)
                   </span>
                 </div>
               </>
@@ -509,8 +656,8 @@ function SeiyuuConnection({
               >
                 {isCorrectAnswer
                   ? versus?.enabled
-                    ? `¡Correcto! +${VERSUS_POINTS_PER_HIT} pts para @${activePlayer?.name}.`
-                    : `¡Correcto! Racha: ${currentStreak} (${currentStreak * VERSUS_POINTS_PER_HIT} pts)`
+                    ? `¡Correcto! +${pointsPerHit} pts para @${activePlayer?.name}.`
+                    : `¡Correcto! Racha: ${currentStreak} (${currentStreak * pointsPerHit} pts)`
                   : versus?.enabled
                     ? `¡Fallaste! 0 pts para @${activePlayer?.name}.`
                     : `¡Fallaste! Fin de la racha de ${currentStreak} ${

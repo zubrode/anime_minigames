@@ -8,7 +8,37 @@ import {
 
 const CHAIN_STATS_KEY = 'anime_chain_stats_by_key'
 const CHAIN_TARGET = 5
-const POINTS_PER_LINK = 20
+const BASE_POINTS_PER_LINK = 20
+
+const DIFFICULTY_OPTIONS = [
+  {
+    id: 'top250',
+    label: 'Fácil · Top 250',
+    shortLabel: 'Top 250',
+    pages: 5,
+    multiplier: 1,
+    badgeText: '×1 pts',
+    activeClass: 'bg-emerald-600 text-white',
+  },
+  {
+    id: 'top500',
+    label: 'Normal · Top 500',
+    shortLabel: 'Top 500',
+    pages: 10,
+    multiplier: 1.5,
+    badgeText: '×1.5 pts',
+    activeClass: 'bg-amber-500 text-slate-950',
+  },
+  {
+    id: 'top750',
+    label: 'Difícil · Top 750',
+    shortLabel: 'Top 750',
+    pages: 15,
+    multiplier: 2,
+    badgeText: '×2 pts',
+    activeClass: 'bg-rose-600 text-white',
+  },
+]
 
 const DEFAULT_STATS = {
   played: 0,
@@ -284,7 +314,14 @@ function createChainStart(pool, excludeId = null) {
   return null
 }
 
-function loadChainPool(source, player1, player2, combineMode, includePlanning) {
+function loadChainPool(
+  source,
+  globalPages,
+  player1,
+  player2,
+  combineMode,
+  includePlanning
+) {
   if (source === 'multi' && player1 && player2) {
     return fetchMultiplayerAniCardPool(
       player1.name,
@@ -299,7 +336,7 @@ function loadChainPool(source, player1, player2, combineMode, includePlanning) {
     return fetchUserAniCardPool(singlePlayer.name, includePlanning)
   }
 
-  return fetchAniCardPool(6)
+  return fetchAniCardPool(globalPages)
 }
 
 function AnimeChain({
@@ -316,6 +353,7 @@ function AnimeChain({
   const [source, setSource] = useState(() =>
     isMultiplayerReady ? 'multi' : 'global'
   )
+  const [difficulty, setDifficulty] = useState('top500')
   const [versusVariant, setVersusVariant] = useState('pingpong')
   const [pool, setPool] = useState([])
   const [chain, setChain] = useState([])
@@ -334,7 +372,13 @@ function AnimeChain({
     }
   })
 
-  let statsKey = 'global'
+  const activeDifficulty =
+    DIFFICULTY_OPTIONS.find((opt) => opt.id === difficulty) ||
+    DIFFICULTY_OPTIONS[1]
+  const multiplier = source === 'global' ? activeDifficulty.multiplier : 1
+  const pointsPerLink = Math.round(BASE_POINTS_PER_LINK * multiplier)
+
+  let statsKey = `global-${difficulty}`
   if (source === 'multi' && isMultiplayerReady) {
     const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
     statsKey = `multi-${pair}-${combineMode}`
@@ -351,7 +395,14 @@ function AnimeChain({
   useEffect(() => {
     let isCancelled = false
 
-    loadChainPool(source, player1, player2, combineMode, includePlanning)
+    loadChainPool(
+      source,
+      activeDifficulty.pages,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         if (isCancelled) return
         const start = createChainStart(data)
@@ -378,7 +429,14 @@ function AnimeChain({
     return () => {
       isCancelled = true
     }
-  }, [source, player1, player2, combineMode, includePlanning])
+  }, [
+    source,
+    activeDifficulty.pages,
+    player1,
+    player2,
+    combineMode,
+    includePlanning,
+  ])
 
   function getModeLabel() {
     if (source === 'multi') {
@@ -387,14 +445,21 @@ function AnimeChain({
     if (source === 'user' && singlePlayer) {
       return `Lista @${singlePlayer.name}`
     }
-    return 'Global (Top 300)'
+    return `Global (${activeDifficulty.shortLabel})`
   }
 
   function handleRetry() {
     setLoading(true)
     setError(null)
 
-    loadChainPool(source, player1, player2, combineMode, includePlanning)
+    loadChainPool(
+      source,
+      activeDifficulty.pages,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         const start = createChainStart(data)
         if (!start) {
@@ -426,6 +491,16 @@ function AnimeChain({
     setScoreRowId(null)
     setStatus('playing')
     setSource(newSource)
+  }
+
+  function handleSelectDifficulty(newDifficulty) {
+    if (newDifficulty === difficulty || loading) return
+
+    setLoading(true)
+    setError(null)
+    setScoreRowId(null)
+    setStatus('playing')
+    setDifficulty(newDifficulty)
   }
 
   function saveStats(updatedStats) {
@@ -466,7 +541,7 @@ function AnimeChain({
           ...stats,
           played: stats.played + 1,
           streak: 0,
-          totalScore: stats.totalScore + linksCompleted * POINTS_PER_LINK,
+          totalScore: stats.totalScore + linksCompleted * pointsPerLink,
         })
       }
       setStatus('lost')
@@ -478,12 +553,12 @@ function AnimeChain({
       { anime: guessedAnime, linkedByChallenge: currentChallenge },
     ]
     const linksCompleted = nextChain.length - 1
-    const currentScore = linksCompleted * POINTS_PER_LINK
+    const currentScore = linksCompleted * pointsPerLink
 
     setChain(nextChain)
 
     if (versus?.enabled) {
-      versus.onAwardPoints(versus.currentTurn, POINTS_PER_LINK)
+      versus.onAwardPoints(versus.currentTurn, pointsPerLink)
     } else {
       const newRowId = await onSaveScore?.({
         rowId: scoreRowId,
@@ -494,6 +569,8 @@ function AnimeChain({
           streak: linksCompleted,
           correct: linksCompleted,
           completed: linksCompleted >= CHAIN_TARGET,
+          difficulty: source === 'global' ? difficulty : 'list',
+          multiplier,
         },
       })
       if (newRowId) setScoreRowId(newRowId)
@@ -583,7 +660,7 @@ function AnimeChain({
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            🌍 Global (Top 300)
+            🌍 Global ({activeDifficulty.shortLabel})
           </button>
 
           <button
@@ -623,6 +700,29 @@ function AnimeChain({
             </button>
           )}
         </div>
+
+        {source === 'global' && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
+            <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+              Dificultad:
+            </span>
+            {DIFFICULTY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => handleSelectDifficulty(opt.id)}
+                disabled={loading}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  difficulty === opt.id
+                    ? opt.activeClass
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                {opt.label}{' '}
+                <span className="opacity-80">({opt.badgeText})</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {versus?.enabled && (
           <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
@@ -675,6 +775,16 @@ function AnimeChain({
               <strong className="text-violet-300">
                 {linksDone} / {CHAIN_TARGET}
               </strong>
+            </div>
+
+            <div className="px-4 py-2 rounded-xl bg-slate-900 border border-lime-500/30 text-sm">
+              Por enlace:{' '}
+              <strong className="text-lime-400">+{pointsPerLink} pts</strong>
+              {multiplier > 1 && (
+                <span className="ml-1.5 text-[11px] font-bold text-amber-300">
+                  (×{multiplier})
+                </span>
+              )}
             </div>
 
             <div className="px-4 py-2 rounded-xl bg-slate-900 border border-rose-500/30 text-xs text-rose-300 font-semibold">
@@ -832,7 +942,7 @@ function AnimeChain({
                   </p>
                   {!versus?.enabled && linksDone > 0 && (
                     <p className="text-xs text-emerald-300 font-semibold">
-                      Sumaste +{linksDone * POINTS_PER_LINK} pts por tus{' '}
+                      Sumaste +{linksDone * pointsPerLink} pts por tus{' '}
                       {linksDone}{' '}
                       {linksDone === 1 ? 'enlace logrado' : 'enlaces logrados'}{' '}
                       (guardados en el ranking).
@@ -853,7 +963,7 @@ function AnimeChain({
                 <p className="text-sm text-slate-300 mb-4">
                   {versus?.enabled
                     ? '¡Gran trabajo enlazando los 5 animes!'
-                    : `Has sumado +${linksDone * POINTS_PER_LINK} puntos a tu récord.`}
+                    : `Has sumado +${linksDone * pointsPerLink} puntos a tu récord.`}
                 </p>
               )}
 

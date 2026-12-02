@@ -11,6 +11,36 @@ const MAX_TAGS_TO_REVEAL = 8
 const BASE_POINTS = 100
 const PENALTY_PER_WRONG = 10
 
+const DIFFICULTY_OPTIONS = [
+  {
+    id: 'top250',
+    label: 'Fácil · Top 250',
+    shortLabel: 'Top 250',
+    pages: 5,
+    multiplier: 1,
+    badgeText: '×1 pts',
+    activeClass: 'bg-emerald-600 text-white',
+  },
+  {
+    id: 'top500',
+    label: 'Normal · Top 500',
+    shortLabel: 'Top 500',
+    pages: 10,
+    multiplier: 1.5,
+    badgeText: '×1.5 pts',
+    activeClass: 'bg-amber-500 text-slate-950',
+  },
+  {
+    id: 'top750',
+    label: 'Difícil · Top 750',
+    shortLabel: 'Top 750',
+    pages: 15,
+    multiplier: 2,
+    badgeText: '×2 pts',
+    activeClass: 'bg-rose-600 text-white',
+  },
+]
+
 const DEFAULT_STATS = {
   played: 0,
   won: 0,
@@ -21,7 +51,8 @@ const DEFAULT_STATS = {
 
 function pickRandomTarget(pool, excludeId = null) {
   const validTargets = pool.filter(
-    (anime) => (anime.tags || []).length >= 3 && (anime.genres || []).length >= 1
+    (anime) =>
+      (anime.tags || []).length >= 3 && (anime.genres || []).length >= 1
   )
   const sourceList = validTargets.length > 0 ? validTargets : pool
 
@@ -35,6 +66,7 @@ function pickRandomTarget(pool, excludeId = null) {
 
 function loadTagGuessPool(
   source,
+  globalPages,
   player1,
   player2,
   combineMode,
@@ -54,7 +86,7 @@ function loadTagGuessPool(
     return fetchUserAniCardPool(singlePlayer.name, includePlanning)
   }
 
-  return fetchAniCardPool(6)
+  return fetchAniCardPool(globalPages)
 }
 
 function TagGuess({
@@ -71,6 +103,7 @@ function TagGuess({
   const [source, setSource] = useState(() =>
     isMultiplayerReady ? 'multi' : 'global'
   )
+  const [difficulty, setDifficulty] = useState('top500')
   const [pool, setPool] = useState([])
   const [target, setTarget] = useState(null)
   const [guesses, setGuesses] = useState([])
@@ -89,7 +122,12 @@ function TagGuess({
     }
   })
 
-  let statsKey = 'global'
+  const activeDifficulty =
+    DIFFICULTY_OPTIONS.find((opt) => opt.id === difficulty) ||
+    DIFFICULTY_OPTIONS[1]
+  const multiplier = source === 'global' ? activeDifficulty.multiplier : 1
+
+  let statsKey = `global-${difficulty}`
   if (source === 'multi' && isMultiplayerReady) {
     const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
     statsKey = `multi-${pair}-${combineMode}`
@@ -106,7 +144,14 @@ function TagGuess({
   useEffect(() => {
     let isCancelled = false
 
-    loadTagGuessPool(source, player1, player2, combineMode, includePlanning)
+    loadTagGuessPool(
+      source,
+      activeDifficulty.pages,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         if (isCancelled) return
         const firstTarget = pickRandomTarget(data)
@@ -129,7 +174,14 @@ function TagGuess({
     return () => {
       isCancelled = true
     }
-  }, [source, player1, player2, combineMode, includePlanning])
+  }, [
+    source,
+    activeDifficulty.pages,
+    player1,
+    player2,
+    combineMode,
+    includePlanning,
+  ])
 
   function getModeLabel() {
     if (source === 'multi') {
@@ -138,7 +190,7 @@ function TagGuess({
     if (source === 'user' && singlePlayer) {
       return `Lista @${singlePlayer.name}`
     }
-    return 'Global (Top 300)'
+    return `Global (${activeDifficulty.shortLabel})`
   }
 
   function saveStats(updatedStats) {
@@ -151,7 +203,14 @@ function TagGuess({
     setLoading(true)
     setError(null)
 
-    loadTagGuessPool(source, player1, player2, combineMode, includePlanning)
+    loadTagGuessPool(
+      source,
+      activeDifficulty.pages,
+      player1,
+      player2,
+      combineMode,
+      includePlanning
+    )
       .then((data) => {
         const firstTarget = pickRandomTarget(data)
         setPool(data)
@@ -179,6 +238,14 @@ function TagGuess({
     setSource(newSource)
   }
 
+  function handleSelectDifficulty(newDifficulty) {
+    if (newDifficulty === difficulty || loading) return
+
+    setLoading(true)
+    setError(null)
+    setDifficulty(newDifficulty)
+  }
+
   const maxTagsAvailable = target
     ? Math.min(MAX_TAGS_TO_REVEAL, (target.tags || []).length)
     : MAX_TAGS_TO_REVEAL
@@ -189,10 +256,14 @@ function TagGuess({
       ? Math.min(wrongGuessesCount, maxTagsAvailable)
       : maxTagsAvailable
 
-  const rawPoints = Math.max(20, BASE_POINTS - wrongGuessesCount * PENALTY_PER_WRONG)
+  const basePoints = Math.max(
+    20,
+    BASE_POINTS - wrongGuessesCount * PENALTY_PER_WRONG
+  )
+  const scaledPoints = Math.round(basePoints * multiplier)
   const potentialPoints = coverHintUsed
-    ? Math.max(10, Math.round(rawPoints * 0.5))
-    : rawPoints
+    ? Math.max(10, Math.round(scaledPoints * 0.5))
+    : scaledPoints
 
   async function handleGuessAnime(guessedAnime) {
     if (!target || status !== 'playing') return
@@ -226,6 +297,8 @@ function TagGuess({
           details: {
             streak: nextStreak,
             correct: nextStreak,
+            difficulty: source === 'global' ? difficulty : 'list',
+            multiplier,
           },
         })
         if (newRowId) setScoreRowId(newRowId)
@@ -266,59 +339,85 @@ function TagGuess({
   const targetTags = (target?.tags || []).slice(0, maxTagsAvailable)
   const visibleTags = targetTags.slice(0, revealedTagsCount)
   const guessedIds = guesses.map((g) => g.id)
+  const maxRoundPoints = Math.round(BASE_POINTS * multiplier)
 
   return (
     <div className="space-y-6">
-      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-center gap-3">
-        <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
-          Origen:
-        </span>
-        <button
-          onClick={() => handleSelectSource('global')}
-          disabled={loading}
-          className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-            source === 'global'
-              ? 'bg-amber-500 text-slate-950'
-              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-          }`}
-        >
-          🌍 Global (Top 300)
-        </button>
-
-        <button
-          onClick={() => handleSelectSource('user')}
-          disabled={loading || !singlePlayer}
-          title={
-            singlePlayer
-              ? `Jugar con la lista de ${singlePlayer.name}`
-              : 'Conecta un usuario de AniList arriba primero'
-          }
-          className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
-            !singlePlayer
-              ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
-              : source === 'user'
-                ? 'bg-amber-500 text-slate-950 cursor-pointer'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
-          }`}
-        >
-          📋{' '}
-          {singlePlayer
-            ? `Lista de @${singlePlayer.name}`
-            : 'Tu lista (conecta arriba)'}
-        </button>
-
-        {isMultiplayerReady && (
+      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+            Origen:
+          </span>
           <button
-            onClick={() => handleSelectSource('multi')}
+            onClick={() => handleSelectSource('global')}
             disabled={loading}
             className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-              source === 'multi'
+              source === 'global'
                 ? 'bg-amber-500 text-slate-950'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            👥 J1 + J2 ({combineMode === 'common' ? 'En común' : 'Cualquiera'})
+            🌍 Global ({activeDifficulty.shortLabel})
           </button>
+
+          <button
+            onClick={() => handleSelectSource('user')}
+            disabled={loading || !singlePlayer}
+            title={
+              singlePlayer
+                ? `Jugar con la lista de ${singlePlayer.name}`
+                : 'Conecta un usuario de AniList arriba primero'
+            }
+            className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
+              !singlePlayer
+                ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed'
+                : source === 'user'
+                  ? 'bg-amber-500 text-slate-950 cursor-pointer'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer'
+            }`}
+          >
+            📋{' '}
+            {singlePlayer
+              ? `Lista de @${singlePlayer.name}`
+              : 'Tu lista (conecta arriba)'}
+          </button>
+
+          {isMultiplayerReady && (
+            <button
+              onClick={() => handleSelectSource('multi')}
+              disabled={loading}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                source === 'multi'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              👥 J1 + J2 ({combineMode === 'common' ? 'En común' : 'Cualquiera'})
+            </button>
+          )}
+        </div>
+
+        {source === 'global' && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
+            <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+              Dificultad:
+            </span>
+            {DIFFICULTY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => handleSelectDifficulty(opt.id)}
+                disabled={loading}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  difficulty === opt.id
+                    ? opt.activeClass
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                {opt.label}{' '}
+                <span className="opacity-80">({opt.badgeText})</span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
@@ -352,6 +451,11 @@ function TagGuess({
                 <strong className="text-emerald-300">
                   +{potentialPoints} pts
                 </strong>
+                {multiplier > 1 && (
+                  <span className="ml-1.5 text-[11px] font-bold text-amber-300">
+                    (×{multiplier})
+                  </span>
+                )}
                 {coverHintUsed && (
                   <span className="text-[11px] text-rose-300 ml-1">
                     (-50% portada)
@@ -408,26 +512,33 @@ function TagGuess({
                     onClick={() => setCoverHintUsed(true)}
                     className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-xs font-bold text-amber-300 transition cursor-pointer shrink-0"
                   >
-                    🖼️ Pedir portada (-50% pts)
+                    🖼️ Portada borrosa (-50% pts)
                   </button>
                 )}
               </div>
 
               {(coverHintUsed || status !== 'playing') && (
                 <div className="flex flex-col sm:flex-row items-center gap-4 bg-slate-950/70 border border-slate-800 rounded-xl p-4">
-                  <img
-                    src={target.coverImage.large}
-                    alt={
-                      status === 'playing'
-                        ? 'Portada de pista'
-                        : target.title.romaji
-                    }
-                    className="w-24 h-34 rounded-xl object-cover border border-slate-700 shadow-lg shrink-0"
-                  />
+                  <div className="w-24 h-36 rounded-xl overflow-hidden border border-slate-700 shadow-lg shrink-0 bg-slate-950">
+                    <img
+                      src={target.coverImage.large}
+                      alt={
+                        status === 'playing'
+                          ? 'Portada borrosa de pista'
+                          : target.title.romaji
+                      }
+                      draggable={false}
+                      className={`w-full h-full object-cover transition-all duration-500 ${
+                        status === 'playing'
+                          ? 'blur-sm scale-115 contrast-125 pointer-events-none select-none'
+                          : 'blur-none scale-100'
+                      }`}
+                    />
+                  </div>
                   {status === 'playing' ? (
                     <div className="text-center sm:text-left">
                       <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                        🖼️ Portada revelada como pista
+                        🖼️ Portada borrosa desbloqueada
                       </p>
                       <p className="text-xs text-slate-400 mt-1">
                         Los puntos de esta ronda se han reducido al 50% (premio
@@ -477,7 +588,7 @@ function TagGuess({
                 {visibleTags.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-slate-800 bg-slate-950/50 p-4 text-center text-xs text-slate-400">
                     Aún no se ha revelado ningún tag. ¡Atrévete a adivinar solo
-                    con los géneros para ganar <strong>100 pts</strong>!
+                    con los géneros para ganar <strong>{maxRoundPoints} pts</strong>!
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -532,7 +643,11 @@ function TagGuess({
                 mode="anime"
                 theme="amber"
                 onSelect={handleGuessAnime}
-                placeholder="Escribe el nombre del anime..."
+                placeholder={
+                  source === 'global'
+                    ? `Escribe el nombre del anime (${activeDifficulty.shortLabel})...`
+                    : 'Escribe el nombre del anime...'
+                }
               />
             ) : (
               <div className="text-center">

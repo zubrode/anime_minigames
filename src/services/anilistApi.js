@@ -1,5 +1,5 @@
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co'
-const GLOBAL_CACHE_TTL_MS = 6 * 60 * 60 * 1000 // 6 horas para datos globales
+const GLOBAL_CACHE_TTL_MS = 6 * 60 * 60 * 1000 // 6 horas para datos globales (fallback API)
 const USER_CACHE_TTL_MS = 2 * 60 * 60 * 1000 // 2 horas para listas de usuario
 const STORAGE_CACHE_PREFIX = 'anilist_cache_'
 const MEDIA_BATCH_SIZE = 3 // 150 animes por petición HTTP
@@ -138,6 +138,42 @@ export function clearAniListCache() {
   }
 }
 
+async function loadStaticSnapshot(fileName) {
+  const cacheKey = `static-snapshot-${fileName}`
+  const mem = memoryCache.get(cacheKey)
+  if (mem?.data) {
+    return mem.data
+  }
+
+  if (inFlightRequests.has(cacheKey)) {
+    return inFlightRequests.get(cacheKey)
+  }
+
+  const base = import.meta.env.BASE_URL || '/'
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`
+  const url = `${normalizedBase}data/${fileName}`
+
+  const promise = fetch(url, {
+    headers: { Accept: 'application/json' },
+  })
+    .then(async (response) => {
+      if (!response.ok) {
+        throw new Error(`No se pudo cargar ${url} (${response.status})`)
+      }
+      const data = await response.json()
+      memoryCache.set(cacheKey, { timestamp: Date.now(), data })
+      inFlightRequests.delete(cacheKey)
+      return data
+    })
+    .catch((err) => {
+      inFlightRequests.delete(cacheKey)
+      throw err
+    })
+
+  inFlightRequests.set(cacheKey, promise)
+  return promise
+}
+
 async function cachedFetch(cacheKey, fetcherFn, ttlMs = USER_CACHE_TTL_MS) {
   const cached = getCacheEntry(cacheKey, ttlMs, false)
   if (cached) {
@@ -172,7 +208,7 @@ async function executeFetchWithRetry(query, variables = {}, attempt = 0) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
+      Accept: 'application/json',
     },
     body: JSON.stringify({ query, variables }),
   })
@@ -273,6 +309,16 @@ function normalizeAniCardMedia(anime, fallbackRank = null, listStatus = null) {
       .filter((tag) => !tag.isMediaSpoiler)
       .sort((a, b) => b.rank - a.rank)
       .slice(0, 10),
+  }
+}
+
+function toSimpleCharacter(char) {
+  return {
+    id: char.id,
+    name: char.name,
+    image: char.image,
+    favourites: char.favourites,
+    media: char.media,
   }
 }
 
@@ -484,7 +530,7 @@ async function fetchMediaBatch(pagesToFetch, perPage = 50) {
   return promise
 }
 
-export async function fetchPopularCharacters(page = 1, perPage = 50) {
+async function fetchPopularCharactersFromApi(page = 1, perPage = 50) {
   const cached = getCacheEntry(
     `characters-v3-p${page}-n${perPage}`,
     GLOBAL_CACHE_TTL_MS,
@@ -496,7 +542,7 @@ export async function fetchPopularCharacters(page = 1, perPage = 50) {
   return results[page] || []
 }
 
-export async function fetchCharactersPool(totalPages = 6) {
+async function fetchCharactersPoolFromApi(totalPages = 15) {
   const perPage = 50
   const pageData = {}
   const missingPages = []
@@ -547,7 +593,7 @@ export async function fetchCharactersPool(totalPages = 6) {
   return allCharacters
 }
 
-export async function fetchPopularAnimes(page = 1, perPage = 50) {
+async function fetchPopularAnimesFromApi(page = 1, perPage = 50) {
   const cached = getCacheEntry(
     `anicard-v7-p${page}-n${perPage}`,
     GLOBAL_CACHE_TTL_MS,
@@ -559,11 +605,7 @@ export async function fetchPopularAnimes(page = 1, perPage = 50) {
   return results[page] || []
 }
 
-export async function fetchAniCardPage(page = 1, perPage = 50) {
-  return fetchPopularAnimes(page, perPage)
-}
-
-export async function fetchAniCardPool(totalPages = 6) {
+async function fetchAniCardPoolFromApi(totalPages = 15) {
   const perPage = 50
   const pageData = {}
   const missingPages = []
@@ -624,7 +666,80 @@ export async function fetchAniCardPool(totalPages = 6) {
   return Array.from(uniqueMap.values())
 }
 
-export async function fetchHigherOrLowerPool(mode = 'characters', totalPages = 6) {
+// ======================================================
+// POOLS GLOBALES (Snapshot JSON estático + fallback API)
+// ======================================================
+
+export async function fetchPopularCharacters(page = 1, perPage = 50) {
+  const start = (page - 1) * perPage
+  const end = start + perPage
+
+  try {
+    const snapshot = await loadStaticSnapshot('global-characters.json')
+    if (Array.isArray(snapshot) && start < snapshot.length && end <= 750) {
+      return snapshot.slice(start, end).map(toSimpleCharacter)
+    }
+  } catch {
+    // Fallback automático a AniList GraphQL
+  }
+
+  return fetchPopularCharactersFromApi(page, perPage)
+}
+
+export async function fetchCharactersPool(totalPages = 15) {
+  const maxItems = totalPages * 50
+
+  try {
+    const snapshot = await loadStaticSnapshot('global-characters.json')
+    if (Array.isArray(snapshot) && snapshot.length > 0 && maxItems <= 750) {
+      return snapshot.slice(0, maxItems).map(toSimpleCharacter)
+    }
+  } catch {
+    // Fallback automático a AniList GraphQL
+  }
+
+  return fetchCharactersPoolFromApi(totalPages)
+}
+
+export async function fetchPopularAnimes(page = 1, perPage = 50) {
+  const start = (page - 1) * perPage
+  const end = start + perPage
+
+  try {
+    const snapshot = await loadStaticSnapshot('global-animes.json')
+    if (Array.isArray(snapshot) && start < snapshot.length && end <= 750) {
+      return snapshot.slice(start, end)
+    }
+  } catch {
+    // Fallback automático a AniList GraphQL
+  }
+
+  return fetchPopularAnimesFromApi(page, perPage)
+}
+
+export async function fetchAniCardPage(page = 1, perPage = 50) {
+  return fetchPopularAnimes(page, perPage)
+}
+
+export async function fetchAniCardPool(totalPages = 15) {
+  const maxItems = totalPages * 50
+
+  try {
+    const snapshot = await loadStaticSnapshot('global-animes.json')
+    if (Array.isArray(snapshot) && snapshot.length > 0 && maxItems <= 750) {
+      return snapshot.slice(0, maxItems)
+    }
+  } catch {
+    // Fallback automático a AniList GraphQL
+  }
+
+  return fetchAniCardPoolFromApi(totalPages)
+}
+
+export async function fetchHigherOrLowerPool(
+  mode = 'characters',
+  totalPages = 15
+) {
   if (mode === 'animes') {
     const animes = await fetchAniCardPool(totalPages)
     return animes.map((item) => ({
@@ -1086,7 +1201,7 @@ async function fetchSeiyuuBatch(pagesToFetch, perPage = 50) {
   return promise
 }
 
-export async function fetchSeiyuuGlobalDataset(totalPages = 3) {
+async function fetchSeiyuuGlobalDatasetFromApi(totalPages = 8) {
   const perPage = 50
   const pageData = {}
   const missingPages = []
@@ -1136,6 +1251,24 @@ export async function fetchSeiyuuGlobalDataset(totalPages = 3) {
   }
 
   return buildSeiyuuDataset(allMedia)
+}
+
+export async function fetchSeiyuuGlobalDataset(totalPages = 8) {
+  try {
+    const snapshot = await loadStaticSnapshot('global-seiyuu.json')
+    if (
+      snapshot &&
+      Array.isArray(snapshot.characters) &&
+      Array.isArray(snapshot.validPromptIds) &&
+      snapshot.validPromptIds.length > 0
+    ) {
+      return snapshot
+    }
+  } catch {
+    // Fallback automático a AniList GraphQL
+  }
+
+  return fetchSeiyuuGlobalDatasetFromApi(totalPages)
 }
 
 export async function fetchUserSeiyuuDataset(
@@ -1356,7 +1489,7 @@ async function fetchTimelineCharactersBatch(pagesToFetch, perPage = 50) {
   return promise
 }
 
-async function fetchTimelineCharactersGlobal(totalPages = 5) {
+async function fetchTimelineCharactersGlobalFromApi(totalPages = 5) {
   const perPage = 50
   const pageData = {}
   const missingPages = []
@@ -1451,12 +1584,39 @@ async function fetchTimelineCharactersFromAnimeIds(animeIds, cacheKey) {
   )
 }
 
-export async function fetchTimelineGlobalPool(mode = 'animes') {
+export async function fetchTimelineGlobalPool(
+  mode = 'animes',
+  totalPages = 15
+) {
+  const maxItems = totalPages * 50
+
   if (mode === 'characters') {
-    return fetchTimelineCharactersGlobal(5)
+    try {
+      const snapshot = await loadStaticSnapshot('global-characters.json')
+      if (Array.isArray(snapshot) && snapshot.length > 0 && maxItems <= 750) {
+        const timelineChars = snapshot
+          .slice(0, maxItems)
+          .filter((char) => char.timelineDebut?.startDate?.year)
+          .map((char) => ({
+            id: char.id,
+            name: char.name?.full || '',
+            secondaryTitle: null,
+            image: char.image?.large || '',
+            startDate: char.timelineDebut.startDate,
+            subtitle: char.timelineDebut.subtitle,
+          }))
+        if (timelineChars.length >= 10) {
+          return timelineChars
+        }
+      }
+    } catch {
+      // Fallback automático a AniList GraphQL
+    }
+
+    return fetchTimelineCharactersGlobalFromApi(Math.min(totalPages, 5))
   }
 
-  const animes = await fetchAniCardPool(6)
+  const animes = await fetchAniCardPool(totalPages)
   return normalizeTimelineAnimePool(animes)
 }
 
@@ -1690,7 +1850,7 @@ async function fetchImpostorCharactersPage(page, perPage = 45) {
   )
 }
 
-export async function fetchImpostorCharactersGlobal(totalPages = 4) {
+async function fetchImpostorCharactersGlobalFromApi(totalPages = 4) {
   const perPage = 45
   const pages = Array.from({ length: totalPages }, (_, i) => i + 1)
   const pageResults = await Promise.all(
@@ -1706,6 +1866,27 @@ export async function fetchImpostorCharactersGlobal(totalPages = 4) {
     }
   }
   return Array.from(uniqueMap.values())
+}
+
+export async function fetchImpostorCharactersGlobal(totalPages = 15) {
+  const maxItems = totalPages * 50
+
+  try {
+    const snapshot = await loadStaticSnapshot('global-characters.json')
+    if (Array.isArray(snapshot) && snapshot.length > 0 && maxItems <= 750) {
+      const impostorChars = snapshot
+        .slice(0, maxItems)
+        .map((char) => char.impostor)
+        .filter(Boolean)
+      if (impostorChars.length >= 8) {
+        return impostorChars
+      }
+    }
+  } catch {
+    // Fallback automático a AniList GraphQL
+  }
+
+  return fetchImpostorCharactersGlobalFromApi(Math.min(totalPages, 4))
 }
 
 async function fetchImpostorCharactersFromAnimeIds(animeIds, cacheKey) {

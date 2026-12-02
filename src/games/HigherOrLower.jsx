@@ -8,12 +8,36 @@ import {
 } from '../services/anilistApi'
 
 const BEST_SCORES_KEY = 'higher_or_lower_best_scores'
-const VERSUS_POINTS_PER_HIT = 10
+const BASE_POINTS_PER_HIT = 10
 
 const DIFFICULTIES = [
-  { id: 'easy', label: 'Fácil (Top 100)', pages: 2 },
-  { id: 'normal', label: 'Normal (Top 300)', pages: 6 },
-  { id: 'hard', label: 'Difícil (Top 450)', pages: 9 },
+  {
+    id: 'top250',
+    label: 'Fácil · Top 250',
+    shortLabel: 'Top 250',
+    pages: 5,
+    multiplier: 1,
+    badgeText: '×1 pts',
+    activeClass: 'bg-emerald-600 text-white',
+  },
+  {
+    id: 'top500',
+    label: 'Normal · Top 500',
+    shortLabel: 'Top 500',
+    pages: 10,
+    multiplier: 1.5,
+    badgeText: '×1.5 pts',
+    activeClass: 'bg-amber-500 text-slate-950',
+  },
+  {
+    id: 'top750',
+    label: 'Difícil · Top 750',
+    shortLabel: 'Top 750',
+    pages: 15,
+    multiplier: 2,
+    badgeText: '×2 pts',
+    activeClass: 'bg-rose-600 text-white',
+  },
 ]
 
 function getRandomItem(pool, excludeItem = null, usedIds = []) {
@@ -94,7 +118,7 @@ function HigherOrLower({
     isMultiplayerReady ? 'multi' : 'global'
   )
   const [mode, setMode] = useState('characters')
-  const [difficulty, setDifficulty] = useState('normal')
+  const [difficulty, setDifficulty] = useState('top500')
   const [itemsPool, setItemsPool] = useState([])
   const [leftItem, setLeftItem] = useState(null)
   const [rightItem, setRightItem] = useState(null)
@@ -114,7 +138,10 @@ function HigherOrLower({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
-  const currentDifficulty = DIFFICULTIES.find((d) => d.id === difficulty)
+  const currentDifficulty =
+    DIFFICULTIES.find((d) => d.id === difficulty) || DIFFICULTIES[1]
+  const multiplier = source === 'global' ? currentDifficulty.multiplier : 1
+  const pointsPerHit = Math.round(BASE_POINTS_PER_HIT * multiplier)
 
   let recordKey = `${mode}-${difficulty}`
   if (source === 'multi' && isMultiplayerReady) {
@@ -184,7 +211,7 @@ function HigherOrLower({
     if (source === 'user' && singlePlayer) {
       return `Lista @${singlePlayer.name} · ${modeName}`
     }
-    return `Global · ${modeName} · ${currentDifficulty.label}`
+    return `Global (${currentDifficulty.shortLabel}) · ${modeName}`
   }
 
   function handleRetry() {
@@ -265,7 +292,7 @@ function HigherOrLower({
 
     if (isCorrect) {
       if (versus?.enabled) {
-        versus.onAwardPoints(versus.currentTurn, VERSUS_POINTS_PER_HIT)
+        versus.onAwardPoints(versus.currentTurn, pointsPerHit)
       } else {
         const nextScore = score + 1
         setScore(nextScore)
@@ -283,8 +310,14 @@ function HigherOrLower({
           rowId: scoreRowId,
           gameId: 'higher-or-lower',
           modeLabel: getModeLabel(),
-          score: nextScore * 10,
-          details: { streak: nextScore, mode, source },
+          score: nextScore * pointsPerHit,
+          details: {
+            streak: nextScore,
+            mode,
+            source,
+            difficulty: source === 'global' ? difficulty : 'list',
+            multiplier,
+          },
         })
         if (newRowId) setScoreRowId(newRowId)
       }
@@ -347,7 +380,7 @@ function HigherOrLower({
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
               }`}
             >
-              🌍 Global
+              🌍 Global ({currentDifficulty.shortLabel})
             </button>
 
             <button
@@ -429,11 +462,12 @@ function HigherOrLower({
                 disabled={loading}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                   difficulty === diff.id
-                    ? 'bg-amber-500 text-slate-950'
+                    ? diff.activeClass
                     : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                 }`}
               >
-                {diff.label}
+                {diff.label}{' '}
+                <span className="opacity-80">({diff.badgeText})</span>
               </button>
             ))}
           </div>
@@ -483,6 +517,16 @@ function HigherOrLower({
       ) : (
         <>
           <div className="flex flex-wrap justify-center gap-3 mb-6">
+            <div className="px-4 py-2 rounded-xl bg-slate-900 border border-lime-500/30 text-sm flex items-center">
+              Por acierto:{' '}
+              <strong className="text-lime-400 ml-1">+{pointsPerHit} pts</strong>
+              {multiplier > 1 && (
+                <span className="ml-1.5 text-[11px] font-bold text-amber-300">
+                  (×{multiplier})
+                </span>
+              )}
+            </div>
+
             {!versus?.enabled && (
               <>
                 <div className="px-5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm font-semibold">
@@ -491,7 +535,7 @@ function HigherOrLower({
                     {score}
                   </span>{' '}
                   <span className="text-xs text-slate-400">
-                    ({score * 10} pts)
+                    ({score * pointsPerHit} pts)
                   </span>
                 </div>
 
@@ -596,8 +640,8 @@ function HigherOrLower({
             <div className="mt-6 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-5 text-center">
               <p className="text-emerald-300 font-semibold mb-3">
                 {versus?.enabled
-                  ? `¡Correcto! +${VERSUS_POINTS_PER_HIT} pts para @${activePlayer?.name}.`
-                  : '¡Correcto! Sumas 1 punto a tu racha.'}
+                  ? `¡Correcto! +${pointsPerHit} pts para @${activePlayer?.name}.`
+                  : `¡Correcto! +${pointsPerHit} pts a tu racha.`}
               </p>
               <button
                 onClick={handleNextRound}
@@ -626,8 +670,8 @@ function HigherOrLower({
                 <p className="text-slate-300 text-sm mb-4">
                   Tu racha final ha sido de{' '}
                   <strong className="text-white">{score}</strong>{' '}
-                  {score === 1 ? 'acierto' : 'aciertos'} ({score * 10} pts
-                  guardados en el ranking).
+                  {score === 1 ? 'acierto' : 'aciertos'} ({score * pointsPerHit}{' '}
+                  pts guardados en el ranking).
                 </p>
               )}
               <button
