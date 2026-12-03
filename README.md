@@ -20,6 +20,7 @@ An interactive web application of anime-themed minigames powered by the public *
 - **Anime Timeline:** Arrange anime titles or characters in chronological order based on their original release or premiere date.
 - **The Impostor:** Spot the odd one out among a group of anime or characters where all but one share a hidden trait, studio, genre, or voice actor.
 - **Tag Guess:** Identify the hidden anime from a progressive list of AniList community tags and spoiler-free theme percentages.
+- **OP/ED Quiz (AnimeThemes.moe Integration):** Identify the anime from its official opening and ending sequences powered by the **AnimeThemes.moe API**, featuring progressively unblurring video playback, lightweight `.ogg` audio fallback, and pre-bundled static snapshots for instant playback.
 - **Universal Difficulty Tiers (Top 250 / Top 500 / Top 750):** Selectable difficulty pools across all minigames, letting players scale the challenge from mainstream hits to deeper catalog cuts.
 - **Static JSON Snapshot & Instant Global Mode:** Pre-bundled top anime and character pools served via static JSON for instant, rate-limit-free gameplay in Global mode without exhausting AniList API quotas.
 - **User Accounts & Leaderboards (Global & Per-Minigame):** Private username/password authentication powered by **Supabase**, featuring persistent player profiles, an overall **Global Cup** ranking, and individual leaderboards for each minigame.
@@ -58,10 +59,10 @@ An interactive web application of anime-themed minigames powered by the public *
 - [x] **Tag Guess:** Identify the hidden anime from a progressive list of AniList community tags and spoiler-free theme percentages.
 - [x] **Static JSON Snapshot for Global Mode:** Pre-bundle top anime and character pools into a static JSON file for instant, rate-limit-free Global mode gameplay.
 - [x] **Global Difficulty Tiers (Top 250 / Top 500 / Top 750):** Add selectable pool-depth difficulty levels across all minigames.
+- [x] **Opening / Ending Blind Test (AnimeThemes.moe API):** Guess the anime from short audio/video clips of its official openings and endings.
 - [ ] **AniConnections:** 4x4 grid challenge where players group 16 characters into 4 hidden categories based on shared traits, roles, or franchises.
 - [ ] **AniTier:** Interactive drag-and-drop tier list builder using titles from your personal AniList profile or a randomized anime pool.
 - [ ] **Multi-API Integration:** Expand data sources with complementary anime APIs (AnimeThemes, Jikan/MAL, Kitsu, Animechan/Nekos.best) for richer game modes and fallback resilience.
-- [ ] **Opening / Ending Blind Test (AnimeThemes.moe API):** Guess the anime from short audio/video clips of its official openings and endings.
 - [ ] **Quote & GIF Guess (Animechan / Reaction APIs):** Identify the character or series behind iconic quotes and animated reaction GIFs.
 - [ ] **Six Degrees of Anime:** Connect two seemingly unrelated anime in the fewest possible hops using shared studios, voice actors, or franchise relations.
 - [ ] **List Detective:** Spot the outlier title a connected AniList user rated poorly (or dropped) among three of their highest-rated favorites.

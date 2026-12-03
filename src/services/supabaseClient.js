@@ -1,3 +1,5 @@
+// src/services/supabaseClient.js
+
 import { createClient } from '@supabase/supabase-js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
@@ -22,6 +24,7 @@ export const GAMES_CATALOG = [
   { id: 'anime-timeline', name: 'Anime Timeline', emoji: '⏳' },
   { id: 'the-impostor', name: 'El Impostor', emoji: '🕵️' },
   { id: 'tag-guess', name: 'Tag Guess', emoji: '🏷️' },
+  { id: 'theme-guess', name: 'OP / ED Quiz', emoji: '🎵' },
 ]
 
 function normalizeUsername(username) {

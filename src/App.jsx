@@ -1,3 +1,5 @@
+// src/App.jsx
+
 import { useEffect, useState } from 'react'
 import AuthGate from './components/AuthGate'
 import GamePreview from './components/GamePreview'
@@ -13,6 +15,7 @@ import SeiyuuConnection from './games/SeiyuuConnection'
 import Synopsis from './games/Synopsis'
 import TagGuess from './games/TagGuess'
 import TheImpostor from './games/TheImpostor'
+import ThemeGuess from './games/ThemeGuess'
 import TimeAttack from './games/TimeAttack'
 import ZoomOut from './games/ZoomOut'
 import {
@@ -632,7 +635,8 @@ function App() {
               </h2>
               <p className="text-slate-400 text-sm max-w-xl mx-auto">
                 Pon a prueba tus conocimientos con datos en tiempo real de
-                AniList. Tus puntuaciones individuales se guardan en el{' '}
+                AniList y AnimeThemes. Tus puntuaciones individuales se guardan
+                en el{' '}
                 <strong className="text-amber-300">Ranking Histórico</strong>.
               </p>
             </div>
@@ -925,6 +929,30 @@ function App() {
                   Jugar →
                 </button>
               </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-fuchsia-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <GamePreview gameId="theme-guess" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🎵</span> OP / ED Quiz
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30 shrink-0">
+                      20 Rondas
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Escucha y adivina openings, endings e inserts en clips
+                    borrosos de 20 segundos estilo AMQ.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('theme-guess')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-fuchsia-600 hover:bg-fuchsia-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -1182,6 +1210,29 @@ function App() {
               </p>
             </header>
             <TagGuess
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+              onSaveScore={handleSaveScore}
+            />
+          </div>
+        )}
+
+        {activeGame === 'theme-guess' && (
+          <div>
+            <header className="text-center mb-8">
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🎵 OP / ED Quiz
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Adivina el anime con 20 segundos aleatorios de su opening,
+                ending o insert
+              </p>
+            </header>
+            <ThemeGuess
               key={playersKey}
               player1={player1}
               player2={player2}

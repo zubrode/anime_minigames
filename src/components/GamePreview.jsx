@@ -1,3 +1,5 @@
+// src/components/GamePreview.jsx
+
 function GamePreview({ gameId }) {
   switch (gameId) {
     case 'higher-or-lower':
@@ -391,6 +393,32 @@ function GamePreview({ gameId }) {
                 <div className="w-4/5 h-full bg-lime-400" />
               </div>
             </div>
+          </div>
+        </div>
+      )
+
+    case 'theme-guess':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-2.5 flex flex-col items-center justify-between select-none">
+          <span className="px-2 py-0.5 rounded-full bg-fuchsia-500/20 border border-fuchsia-400/40 text-[8px] font-extrabold text-fuchsia-300">
+            1 / 20 · OP / ED / IN
+          </span>
+
+          <div className="w-28 h-14 rounded-lg bg-slate-900 border border-slate-700 relative overflow-hidden flex items-center justify-center">
+            <div className="w-20 h-10 rounded-full bg-gradient-to-tr from-fuchsia-500/40 via-indigo-400/35 to-amber-300/35 blur-xs scale-125" />
+            <span className="absolute text-lg font-black text-amber-100 drop-shadow">
+              18
+            </span>
+            <div className="absolute bottom-0 left-0 w-3/4 h-1 bg-sky-400" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-1 w-full">
+            <span className="h-4 rounded bg-slate-900 border border-slate-700 flex items-center justify-center text-[7px] font-bold text-slate-300">
+              1 · Anime A
+            </span>
+            <span className="h-4 rounded bg-emerald-950/60 border border-emerald-400 flex items-center justify-center text-[7px] font-bold text-emerald-200">
+              2 · Anime B ✓
+            </span>
           </div>
         </div>
       )

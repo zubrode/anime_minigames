@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "update:global": "node scripts/update-global-pool.mjs"
+    "update:global": "node scripts/update-global-pool.mjs",
+    "update:themes": "node scripts/update-themes-pool.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
