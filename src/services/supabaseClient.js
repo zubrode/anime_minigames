@@ -25,6 +25,8 @@ export const GAMES_CATALOG = [
   { id: 'the-impostor', name: 'El Impostor', emoji: '🕵️' },
   { id: 'tag-guess', name: 'Tag Guess', emoji: '🏷️' },
   { id: 'theme-guess', name: 'OP / ED Quiz', emoji: '🎵' },
+  { id: 'who-said-it', name: 'Who Said It?', emoji: '💬' },
+  { id: 'aniframed', name: 'AniFramed', emoji: '🎬' },
 ]
 
 function normalizeUsername(username) {

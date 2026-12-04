@@ -9,7 +9,9 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "update:global": "node scripts/update-global-pool.mjs",
-    "update:themes": "node scripts/update-themes-pool.mjs"
+    "update:themes": "node scripts/update-themes-pool.mjs",
+    "update:quotes": "node scripts/update-global-pool.mjs --quotes",
+    "update:frames": "node scripts/update-global-pool.mjs --frames"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

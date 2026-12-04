@@ -423,6 +423,72 @@ function GamePreview({ gameId }) {
         </div>
       )
 
+    case 'who-said-it':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex flex-col justify-between select-none">
+          <div className="rounded-lg bg-slate-900 border border-violet-500/35 px-2.5 py-2 text-center">
+            <p className="text-[10px] text-slate-200 font-medium leading-snug">
+              “I,{' '}
+              <span className="px-1 py-0.5 rounded bg-violet-500/25 border border-violet-400/40 text-violet-300 font-mono text-[8px]">
+                [████]
+              </span>
+              , will change this world!”
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 w-full">
+            <div className="h-9 rounded-lg bg-slate-900 border border-slate-800 px-2 flex items-center gap-1.5 opacity-75">
+              <span className="text-xs">👤</span>
+              <span className="text-[8px] font-bold text-slate-300 truncate">
+                1 · Personaje A
+              </span>
+            </div>
+            <div className="h-9 rounded-lg bg-emerald-950/50 border border-emerald-400 px-2 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs">🎭</span>
+                <span className="text-[8px] font-bold text-emerald-200 truncate">
+                  2 · Personaje B
+                </span>
+              </div>
+              <span className="text-[8px] font-bold text-emerald-300">✓</span>
+            </div>
+          </div>
+        </div>
+      )
+
+    case 'aniframed':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-2.5 flex flex-col items-center justify-between select-none">
+          <div className="w-40 aspect-video rounded-lg bg-gradient-to-br from-slate-800 via-cyan-950/70 to-indigo-950 border border-cyan-500/40 relative overflow-hidden flex items-end justify-center">
+            <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-950/80 text-[7px] font-extrabold text-cyan-300">
+              Frame 3 / 5
+            </div>
+            <div className="w-7 h-7 rounded-full bg-amber-300/35 blur-xs absolute top-2 right-5" />
+            <div className="w-full h-6 bg-gradient-to-t from-slate-950/90 to-transparent flex items-center justify-center text-sm pb-1">
+              🎬
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-[8px] font-bold text-rose-300">
+              #1 ✕
+            </span>
+            <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-[8px] font-bold text-rose-300">
+              #2 ✕
+            </span>
+            <span className="px-1.5 py-0.5 rounded bg-cyan-600 border border-cyan-400 text-[8px] font-bold text-white">
+              #3
+            </span>
+            <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-[8px] font-bold text-slate-500">
+              🔒4
+            </span>
+            <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-[8px] font-bold text-slate-500">
+              🔒5
+            </span>
+          </div>
+        </div>
+      )
+
     default:
       return null
   }

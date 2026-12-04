@@ -6,6 +6,7 @@ import GamePreview from './components/GamePreview'
 import Leaderboard from './components/Leaderboard'
 import VersusBar from './components/VersusBar'
 import AniCard from './games/AniCard'
+import AniFramed from './games/AniFramed'
 import AnimeChain from './games/AnimeChain'
 import AnimeTimeline from './games/AnimeTimeline'
 import AniWordle from './games/AniWordle'
@@ -17,6 +18,7 @@ import TagGuess from './games/TagGuess'
 import TheImpostor from './games/TheImpostor'
 import ThemeGuess from './games/ThemeGuess'
 import TimeAttack from './games/TimeAttack'
+import WhoSaidIt from './games/WhoSaidIt'
 import ZoomOut from './games/ZoomOut'
 import {
   clearAniListCache,
@@ -634,9 +636,9 @@ function App() {
                 Elige tu desafío anime
               </h2>
               <p className="text-slate-400 text-sm max-w-xl mx-auto">
-                Pon a prueba tus conocimientos con datos en tiempo real de
-                AniList y AnimeThemes. Tus puntuaciones individuales se guardan
-                en el{' '}
+                Pon a prueba tus conocimientos con datos de AniList,
+                AnimeThemes, Animechan y TMDB. Tus puntuaciones individuales se
+                guardan en el{' '}
                 <strong className="text-amber-300">Ranking Histórico</strong>.
               </p>
             </div>
@@ -943,12 +945,60 @@ function App() {
                   </div>
                   <p className="text-slate-400 text-xs mb-5">
                     Escucha y adivina openings, endings e inserts en clips
-                    borrosos de 20 segundos estilo AMQ.
+                    borrosos de 20 segundos.
                   </p>
                 </div>
                 <button
                   onClick={() => setActiveGame('theme-guess')}
                   className="w-full py-2.5 rounded-xl font-semibold text-sm bg-fuchsia-600 hover:bg-fuchsia-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-violet-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <GamePreview gameId="who-said-it" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>💬</span> Who Said It?
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30 shrink-0">
+                      4 Op / Buscador
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Adivina qué personaje pronunció cada cita icónica en modo 4
+                    opciones o buscador.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('who-said-it')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-violet-600 hover:bg-violet-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-cyan-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <GamePreview gameId="aniframed" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🎬</span> AniFramed
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0">
+                      5 Frames
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Adivina el anime en 5 fotogramas progresivos estilo Framed
+                    con modo Normal o Sin Saltos.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('aniframed')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-cyan-600 hover:bg-cyan-500 text-white transition cursor-pointer"
                 >
                   Jugar →
                 </button>
@@ -1233,6 +1283,52 @@ function App() {
               </p>
             </header>
             <ThemeGuess
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+              onSaveScore={handleSaveScore}
+            />
+          </div>
+        )}
+
+        {activeGame === 'who-said-it' && (
+          <div>
+            <header className="text-center mb-8">
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                💬 Who Said It?
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Adivina qué personaje pronunció esta cita en modo 4 opciones o
+                buscador
+              </p>
+            </header>
+            <WhoSaidIt
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+              onSaveScore={handleSaveScore}
+            />
+          </div>
+        )}
+
+        {activeGame === 'aniframed' && (
+          <div>
+            <header className="text-center mb-8">
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🎬 AniFramed
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Adivina el anime en 5 fotogramas progresivos sin zoom ni
+                desenfoque
+              </p>
+            </header>
+            <AniFramed
               key={playersKey}
               player1={player1}
               player2={player2}
