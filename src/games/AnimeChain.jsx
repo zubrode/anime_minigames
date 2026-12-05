@@ -358,6 +358,8 @@ function AnimeChain({
   const [pool, setPool] = useState([])
   const [chain, setChain] = useState([])
   const [currentChallenge, setCurrentChallenge] = useState(null)
+  const [runStreak, setRunStreak] = useState(0)
+  const [runScore, setRunScore] = useState(0)
   const [scoreRowId, setScoreRowId] = useState(null)
   const [status, setStatus] = useState('playing')
   const [lossDetails, setLossDetails] = useState(null)
@@ -414,6 +416,8 @@ function AnimeChain({
         setPool(data)
         setChain([{ anime: start.startAnime, linkedByChallenge: null }])
         setCurrentChallenge(start.challenge)
+        setRunStreak(0)
+        setRunScore(0)
         setScoreRowId(null)
         setStatus('playing')
         setLossDetails(null)
@@ -470,6 +474,8 @@ function AnimeChain({
         setPool(data)
         setChain([{ anime: start.startAnime, linkedByChallenge: null }])
         setCurrentChallenge(start.challenge)
+        setRunStreak(0)
+        setRunScore(0)
         setScoreRowId(null)
         setStatus('playing')
         setLossDetails(null)
@@ -488,6 +494,8 @@ function AnimeChain({
 
     setLoading(true)
     setError(null)
+    setRunStreak(0)
+    setRunScore(0)
     setScoreRowId(null)
     setStatus('playing')
     setSource(newSource)
@@ -498,6 +506,8 @@ function AnimeChain({
 
     setLoading(true)
     setError(null)
+    setRunStreak(0)
+    setRunScore(0)
     setScoreRowId(null)
     setStatus('playing')
     setDifficulty(newDifficulty)
@@ -535,13 +545,11 @@ function AnimeChain({
         validExamples,
       })
 
-      const linksCompleted = chain.length - 1
       if (!versus?.enabled) {
         saveStats({
           ...stats,
           played: stats.played + 1,
           streak: 0,
-          totalScore: stats.totalScore + linksCompleted * pointsPerLink,
         })
       }
       setStatus('lost')
@@ -553,22 +561,50 @@ function AnimeChain({
       { anime: guessedAnime, linkedByChallenge: currentChallenge },
     ]
     const linksCompleted = nextChain.length - 1
-    const currentScore = linksCompleted * pointsPerLink
-
     setChain(nextChain)
+
+    const nextUsedIds = nextChain.map((node) => node.anime.id)
+    const usedCategoryTypes = nextChain
+      .map((node) => node.linkedByChallenge?.type)
+      .filter(Boolean)
+
+    const nextChallenge =
+      linksCompleted >= CHAIN_TARGET
+        ? null
+        : pickChallengeForAnime(
+            guessedAnime,
+            pool,
+            nextUsedIds,
+            usedCategoryTypes
+          )
+
+    const chainCompleted = linksCompleted >= CHAIN_TARGET || !nextChallenge
 
     if (versus?.enabled) {
       versus.onAwardPoints(versus.currentTurn, pointsPerLink)
     } else {
+      const nextRunStreak = runStreak + 1
+      const nextRunScore = runScore + pointsPerLink
+      setRunStreak(nextRunStreak)
+      setRunScore(nextRunScore)
+
+      saveStats({
+        played: chainCompleted ? stats.played + 1 : stats.played,
+        won: chainCompleted ? stats.won + 1 : stats.won,
+        streak: nextRunStreak,
+        bestStreak: Math.max(stats.bestStreak, nextRunStreak),
+        totalScore: stats.totalScore + pointsPerLink,
+      })
+
       const newRowId = await onSaveScore?.({
         rowId: scoreRowId,
         gameId: 'anime-chain',
         modeLabel: getModeLabel(),
-        score: currentScore,
+        score: nextRunScore,
         details: {
-          streak: linksCompleted,
-          correct: linksCompleted,
-          completed: linksCompleted >= CHAIN_TARGET,
+          streak: nextRunStreak,
+          correct: nextRunStreak,
+          chainsCompleted: Math.floor(nextRunStreak / CHAIN_TARGET),
           difficulty: source === 'global' ? difficulty : 'list',
           multiplier,
         },
@@ -576,44 +612,7 @@ function AnimeChain({
       if (newRowId) setScoreRowId(newRowId)
     }
 
-    if (linksCompleted >= CHAIN_TARGET) {
-      if (!versus?.enabled) {
-        const nextStreak = stats.streak + 1
-        saveStats({
-          played: stats.played + 1,
-          won: stats.won + 1,
-          streak: nextStreak,
-          bestStreak: Math.max(stats.bestStreak, nextStreak),
-          totalScore: stats.totalScore + currentScore,
-        })
-      }
-      setStatus('won')
-      return
-    }
-
-    const nextUsedIds = nextChain.map((node) => node.anime.id)
-    const usedCategoryTypes = nextChain
-      .map((node) => node.linkedByChallenge?.type)
-      .filter(Boolean)
-
-    const nextChallenge = pickChallengeForAnime(
-      guessedAnime,
-      pool,
-      nextUsedIds,
-      usedCategoryTypes
-    )
-
-    if (!nextChallenge) {
-      if (!versus?.enabled) {
-        const nextStreak = stats.streak + 1
-        saveStats({
-          played: stats.played + 1,
-          won: stats.won + 1,
-          streak: nextStreak,
-          bestStreak: Math.max(stats.bestStreak, nextStreak),
-          totalScore: stats.totalScore + currentScore,
-        })
-      }
+    if (chainCompleted) {
       setStatus('won')
       return
     }
@@ -626,8 +625,14 @@ function AnimeChain({
   }
 
   function handleNewChain() {
-    setScoreRowId(null)
-    const start = createChainStart(pool, chain[0]?.anime?.id)
+    const keepRunAlive = status === 'won' && !versus?.enabled
+    if (!keepRunAlive && !versus?.enabled) {
+      setRunStreak(0)
+      setRunScore(0)
+      setScoreRowId(null)
+    }
+
+    const start = createChainStart(pool, chain[chain.length - 1]?.anime?.id)
     if (!start) return
 
     setChain([{ anime: start.startAnime, linkedByChallenge: null }])
@@ -771,7 +776,7 @@ function AnimeChain({
         <>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <div className="px-4 py-2 rounded-xl bg-slate-900 border border-violet-500/30 text-sm">
-              Enlazados:{' '}
+              Cadena actual:{' '}
               <strong className="text-violet-300">
                 {linksDone} / {CHAIN_TARGET}
               </strong>
@@ -788,22 +793,24 @@ function AnimeChain({
             </div>
 
             <div className="px-4 py-2 rounded-xl bg-slate-900 border border-rose-500/30 text-xs text-rose-300 font-semibold">
-              ⚠️ 1 fallo rompe la cadena
+              ⚠️ 1 fallo rompe la racha
             </div>
 
             {!versus?.enabled && (
               <>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                  🔥 Racha:{' '}
-                  <strong className="text-amber-400">{stats.streak}</strong>{' '}
-                  <span className="text-slate-500 text-xs">
-                    (Máx: {stats.bestStreak})
+                  Racha actual:{' '}
+                  <strong className="text-emerald-400">
+                    {runStreak} {runStreak === 1 ? 'enlace' : 'enlaces'}
+                  </strong>{' '}
+                  <span className="text-xs text-slate-400">
+                    ({runScore} pts)
                   </span>
                 </div>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                  ⭐ Total:{' '}
-                  <strong className="text-indigo-300">
-                    {stats.totalScore}
+                  🏆 Mejor racha:{' '}
+                  <strong className="text-amber-400">
+                    {stats.bestStreak}
                   </strong>
                 </div>
               </>
@@ -923,7 +930,7 @@ function AnimeChain({
               >
                 {status === 'won'
                   ? `🔗 ¡Cadena completada (${linksDone}/${CHAIN_TARGET})!`
-                  : `💥 ¡Cadena rota en el eslabón ${linksDone + 1}!`}
+                  : `💥 ¡Racha rota en el eslabón ${linksDone + 1}!`}
               </p>
 
               {status === 'lost' && lossDetails && (
@@ -940,12 +947,17 @@ function AnimeChain({
                     </strong>
                     ).
                   </p>
-                  {!versus?.enabled && linksDone > 0 && (
-                    <p className="text-xs text-emerald-300 font-semibold">
-                      Sumaste +{linksDone * pointsPerLink} pts por tus{' '}
-                      {linksDone}{' '}
-                      {linksDone === 1 ? 'enlace logrado' : 'enlaces logrados'}{' '}
-                      (guardados en el ranking).
+                  {!versus?.enabled && (
+                    <p
+                      className={`text-xs font-semibold ${
+                        runStreak > 0 ? 'text-emerald-300' : 'text-slate-400'
+                      }`}
+                    >
+                      {runStreak > 0
+                        ? `Racha final de ${runStreak} ${
+                            runStreak === 1 ? 'enlace' : 'enlaces'
+                          } (${runScore} pts guardados en el ranking).`
+                        : 'No sumaste enlaces en esta racha (0 pts).'}
                     </p>
                   )}
                   {lossDetails.validExamples.length > 0 && (
@@ -963,7 +975,9 @@ function AnimeChain({
                 <p className="text-sm text-slate-300 mb-4">
                   {versus?.enabled
                     ? '¡Gran trabajo enlazando los 5 animes!'
-                    : `Has sumado +${linksDone * pointsPerLink} puntos a tu récord.`}
+                    : `¡+${linksDone * pointsPerLink} pts en esta cadena! Racha acumulada: ${runStreak} ${
+                        runStreak === 1 ? 'enlace' : 'enlaces'
+                      } (${runScore} pts en el ranking).`}
                 </p>
               )}
 
@@ -973,7 +987,9 @@ function AnimeChain({
               >
                 {versus?.enabled
                   ? `Nueva cadena (Turno de @${nextPlayer?.name}) →`
-                  : 'Nueva cadena →'}
+                  : status === 'won'
+                    ? 'Continuar racha (Nueva cadena) →'
+                    : 'Empezar nueva racha →'}
               </button>
             </div>
           )}

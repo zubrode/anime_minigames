@@ -27,11 +27,23 @@ function getGameMeta(gameId) {
   )
 }
 
-function extractHitCount(details) {
+function extractHitCount(details, gameId = null) {
   if (!details) return null
+  if (gameId === 'theme-guess') {
+    if (typeof details.correct === 'number') return details.correct
+    if (typeof details.streak === 'number') return details.streak
+    return null
+  }
   if (typeof details.streak === 'number') return details.streak
   if (typeof details.correct === 'number') return details.correct
   return null
+}
+
+function formatHitLabel(hits, gameId) {
+  if (gameId === 'theme-guess') {
+    return `${hits}/20 aciertos`
+  }
+  return `${hits} ${hits === 1 ? 'acierto' : 'aciertos'}`
 }
 
 function buildGlobalStandings(profiles, scores) {
@@ -115,7 +127,7 @@ function buildGameStandings(profiles, scores, gameId) {
 
     if (entry.score > player.bestScore) {
       player.bestScore = entry.score
-      player.bestHits = extractHitCount(entry.details)
+      player.bestHits = extractHitCount(entry.details, gameId)
       player.bestMode = entry.mode_label
       player.bestDate = entry.created_at
     }
@@ -199,7 +211,8 @@ function Leaderboard({ currentUserId }) {
             🏆 Ranking Histórico
           </h2>
           <p className="text-slate-400 text-xs sm:text-sm">
-            La Copa Global suma tu mejor récord de cada uno de los 9 minijuegos
+            La Copa Global suma tu mejor récord de cada uno de los{' '}
+            {GAMES_CATALOG.length} minijuegos
           </p>
         </div>
 
@@ -359,9 +372,7 @@ function Leaderboard({ currentUserId }) {
                           <p className="text-[11px] text-slate-400">
                             {player.bestHits !== null && (
                               <strong className="text-emerald-300">
-                                {player.bestHits}{' '}
-                                {player.bestHits === 1 ? 'acierto' : 'aciertos'}{' '}
-                                ·{' '}
+                                {formatHitLabel(player.bestHits, selectedTab)} ·{' '}
                               </strong>
                             )}
                             {player.bestMode} · {player.plays}{' '}
@@ -400,7 +411,7 @@ function Leaderboard({ currentUserId }) {
                 {recentPlays.map((entry) => {
                   const meta = getGameMeta(entry.game_id)
                   const username = profileNameMap[entry.user_id] || 'Jugador'
-                  const hits = extractHitCount(entry.details)
+                  const hits = extractHitCount(entry.details, entry.game_id)
 
                   return (
                     <div
@@ -415,7 +426,9 @@ function Leaderboard({ currentUserId }) {
                           </span>
                         </p>
                         <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                          {hits !== null ? `${hits} aciertos · ` : ''}
+                          {hits !== null
+                            ? `${formatHitLabel(hits, entry.game_id)} · `
+                            : ''}
                           {entry.mode_label} · {formatDateTime(entry.created_at)}
                         </p>
                       </div>

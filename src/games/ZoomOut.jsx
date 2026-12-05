@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import SearchAutocomplete from '../components/SearchAutocomplete'
 import {
+  fetchAniCardPool,
   fetchHigherOrLowerPool,
+  fetchMultiplayerAniCardPool,
   fetchMultiplayerCharactersPool,
+  fetchUserAniCardPool,
   fetchUserCharactersPool,
 } from '../services/anilistApi'
 
@@ -56,29 +59,84 @@ const DEFAULT_STATS = {
   totalScore: 0,
 }
 
-function createRound(pool, excludeId = null) {
-  const candidates = excludeId
-    ? pool.filter((char) => char.id !== excludeId)
-    : pool
-  const sourceList = candidates.length > 0 ? candidates : pool
-  const character = sourceList[Math.floor(Math.random() * sourceList.length)]
+function getItemImage(item, mode) {
+  if (!item) return ''
+  return mode === 'animes' ? item.coverImage?.large || '' : item.image || ''
+}
 
-  const focalPoint = {
-    x: 35 + Math.floor(Math.random() * 31),
-    y: 20 + Math.floor(Math.random() * 31),
+function getItemName(item, mode) {
+  if (!item) return ''
+  if (mode === 'animes') {
+    return item.title?.english || item.title?.romaji || 'Anime'
   }
+  return item.name || ''
+}
 
-  return { character, focalPoint }
+function getItemSubtitle(item, mode) {
+  if (!item) return null
+  if (mode === 'animes') {
+    if (
+      item.title?.english &&
+      item.title?.romaji &&
+      item.title.english !== item.title.romaji
+    ) {
+      return item.title.romaji
+    }
+    return item.studios?.nodes?.[0]?.name || null
+  }
+  return item.subtitle || null
+}
+
+function createRound(pool, mode, excludeId = null) {
+  const withImages = pool.filter((item) => Boolean(getItemImage(item, mode)))
+  const basePool = withImages.length > 0 ? withImages : pool
+  const candidates = excludeId
+    ? basePool.filter((item) => item.id !== excludeId)
+    : basePool
+  const sourceList = candidates.length > 0 ? candidates : basePool
+  const target = sourceList[Math.floor(Math.random() * sourceList.length)]
+
+  const focalPoint =
+    mode === 'animes'
+      ? {
+          x: 25 + Math.floor(Math.random() * 51),
+          y: 25 + Math.floor(Math.random() * 51),
+        }
+      : {
+          x: 35 + Math.floor(Math.random() * 31),
+          y: 20 + Math.floor(Math.random() * 31),
+        }
+
+  return { target, focalPoint }
 }
 
 function loadZoomOutPool(
   source,
+  mode,
   globalPages,
   player1,
   player2,
   combineMode,
   includePlanning
 ) {
+  if (mode === 'animes') {
+    if (source === 'multi' && player1 && player2) {
+      return fetchMultiplayerAniCardPool(
+        player1.name,
+        player2.name,
+        combineMode,
+        includePlanning
+      )
+    }
+
+    const singlePlayer = player1 || player2
+    if (source === 'user' && singlePlayer) {
+      return fetchUserAniCardPool(singlePlayer.name, includePlanning)
+    }
+
+    return fetchAniCardPool(globalPages)
+  }
+
   if (source === 'multi' && player1 && player2) {
     return fetchMultiplayerCharactersPool(
       player1.name,
@@ -110,6 +168,7 @@ function ZoomOut({
   const [source, setSource] = useState(() =>
     isMultiplayerReady ? 'multi' : 'global'
   )
+  const [mode, setMode] = useState('characters')
   const [difficulty, setDifficulty] = useState('top500')
   const [pool, setPool] = useState([])
   const [round, setRound] = useState(null)
@@ -134,12 +193,13 @@ function ZoomOut({
     DIFFICULTY_OPTIONS[1]
   const multiplier = source === 'global' ? activeDifficulty.multiplier : 1
 
-  let statsKey = `global-${difficulty}`
+  const modeSuffix = mode === 'animes' ? '-animes' : ''
+  let statsKey = `global-${difficulty}${modeSuffix}`
   if (source === 'multi' && isMultiplayerReady) {
     const pair = [player1.name, player2.name].sort().join('-').toLowerCase()
-    statsKey = `multi-${pair}-${combineMode}`
+    statsKey = `multi-${pair}-${combineMode}${modeSuffix}`
   } else if (source === 'user' && singlePlayer) {
-    statsKey = `user-${singlePlayer.name.toLowerCase()}`
+    statsKey = `user-${singlePlayer.name.toLowerCase()}${modeSuffix}`
   }
 
   const stats = statsByKey[statsKey] || DEFAULT_STATS
@@ -153,6 +213,7 @@ function ZoomOut({
 
     loadZoomOutPool(
       source,
+      mode,
       activeDifficulty.pages,
       player1,
       player2,
@@ -162,7 +223,7 @@ function ZoomOut({
       .then((data) => {
         if (isCancelled) return
         setPool(data)
-        setRound(createRound(data))
+        setRound(createRound(data, mode))
         setAttempts([])
         setRunStreak(0)
         setRunScore(0)
@@ -173,7 +234,12 @@ function ZoomOut({
       })
       .catch((err) => {
         if (isCancelled) return
-        setError(err.message || 'No se pudieron cargar los personajes')
+        setError(
+          err.message ||
+            (mode === 'animes'
+              ? 'No se pudieron cargar los animes'
+              : 'No se pudieron cargar los personajes')
+        )
         setLoading(false)
       })
 
@@ -182,6 +248,7 @@ function ZoomOut({
     }
   }, [
     source,
+    mode,
     activeDifficulty.pages,
     player1,
     player2,
@@ -190,13 +257,14 @@ function ZoomOut({
   ])
 
   function getModeLabel() {
+    const typeText = mode === 'animes' ? 'Animes' : 'Personajes'
     if (source === 'multi') {
-      return `J1+J2 (${combineMode === 'common' ? 'En común' : 'Cualquiera'})`
+      return `J1+J2 (${combineMode === 'common' ? 'En común' : 'Cualquiera'}) · ${typeText}`
     }
     if (source === 'user' && singlePlayer) {
-      return `Lista @${singlePlayer.name}`
+      return `Lista @${singlePlayer.name} · ${typeText}`
     }
-    return `Global (${activeDifficulty.shortLabel})`
+    return `Global (${activeDifficulty.shortLabel}) · ${typeText}`
   }
 
   function handleRetry() {
@@ -205,6 +273,7 @@ function ZoomOut({
 
     loadZoomOutPool(
       source,
+      mode,
       activeDifficulty.pages,
       player1,
       player2,
@@ -213,7 +282,7 @@ function ZoomOut({
     )
       .then((data) => {
         setPool(data)
-        setRound(createRound(data))
+        setRound(createRound(data, mode))
         setAttempts([])
         setRunStreak(0)
         setRunScore(0)
@@ -222,7 +291,12 @@ function ZoomOut({
         setLoading(false)
       })
       .catch((err) => {
-        setError(err.message || 'No se pudieron cargar los personajes')
+        setError(
+          err.message ||
+            (mode === 'animes'
+              ? 'No se pudieron cargar los animes'
+              : 'No se pudieron cargar los personajes')
+        )
         setLoading(false)
       })
   }
@@ -240,6 +314,19 @@ function ZoomOut({
     setScoreRowId(null)
     setStatus('playing')
     setSource(newSource)
+  }
+
+  function handleSelectMode(newMode) {
+    if (newMode === mode || loading) return
+
+    setLoading(true)
+    setError(null)
+    setAttempts([])
+    setRunStreak(0)
+    setRunScore(0)
+    setScoreRowId(null)
+    setStatus('playing')
+    setMode(newMode)
   }
 
   function handleSelectDifficulty(newDifficulty) {
@@ -261,15 +348,18 @@ function ZoomOut({
     localStorage.setItem(ZOOM_STATS_KEY, JSON.stringify(nextStatsByKey))
   }
 
-  async function handleGuessCharacter(character) {
-    if (status !== 'playing' || !round) return
+  async function handleGuess(selectedItem) {
+    if (status !== 'playing' || !round?.target) return
 
-    const isCorrect = character.id === round.character.id
+    const guessedName = getItemName(selectedItem, mode)
+    const targetName = getItemName(round.target, mode)
+    const isCorrect = selectedItem.id === round.target.id
+
     const newAttempts = [
       ...attempts,
       {
-        id: character.id,
-        name: character.name,
+        id: selectedItem.id,
+        name: guessedName,
         correct: isCorrect,
       },
     ]
@@ -304,9 +394,10 @@ function ZoomOut({
           details: {
             streak: nextStreak,
             correct: nextStreak,
+            mode,
             difficulty: source === 'global' ? difficulty : 'list',
             multiplier,
-            lastCharacter: round.character.name,
+            lastTarget: targetName,
           },
         })
         if (newRowId) setScoreRowId(newRowId)
@@ -358,7 +449,7 @@ function ZoomOut({
       setScoreRowId(null)
     }
 
-    setRound(createRound(pool, round?.character?.id))
+    setRound(createRound(pool, mode, round?.target?.id))
     setAttempts([])
     setStatus('playing')
     if (versus?.enabled) {
@@ -379,6 +470,10 @@ function ZoomOut({
     (MAX_ATTEMPTS - (attempts.length - 1)) * 10 * multiplier
   )
   const guessedIds = attempts.map((a) => a.id)
+
+  const targetImage = getItemImage(round?.target, mode)
+  const targetName = getItemName(round?.target, mode)
+  const targetSubtitle = getItemSubtitle(round?.target, mode)
 
   return (
     <div className="space-y-6">
@@ -404,7 +499,7 @@ function ZoomOut({
             disabled={loading || !singlePlayer}
             title={
               singlePlayer
-                ? `Jugar con personajes de ${singlePlayer.name}`
+                ? `Jugar con ${mode === 'animes' ? 'animes' : 'personajes'} de ${singlePlayer.name}`
                 : 'Conecta un usuario de AniList arriba primero'
             }
             className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
@@ -436,6 +531,34 @@ function ZoomOut({
           )}
         </div>
 
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
+          <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
+            Categoría:
+          </span>
+          <button
+            onClick={() => handleSelectMode('characters')}
+            disabled={loading}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              mode === 'characters'
+                ? 'bg-teal-600 text-white'
+                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            🧑‍🎤 Personajes
+          </button>
+          <button
+            onClick={() => handleSelectMode('animes')}
+            disabled={loading}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              mode === 'animes'
+                ? 'bg-teal-600 text-white'
+                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            🎬 Animes (Portadas)
+          </button>
+        </div>
+
         {source === 'global' && (
           <div className="flex flex-wrap items-center justify-center gap-2 pt-3 border-t border-slate-800/80">
             <span className="text-xs text-slate-400 uppercase tracking-wider mr-1">
@@ -462,7 +585,9 @@ function ZoomOut({
 
       {loading ? (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-300">
-          Cargando personajes para Zoom Out...
+          {mode === 'animes'
+            ? 'Cargando portadas para Zoom Out...'
+            : 'Cargando personajes para Zoom Out...'}
         </div>
       ) : error ? (
         <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-6 text-center text-red-300">
@@ -519,7 +644,8 @@ function ZoomOut({
             )}
 
             <div className="px-4 py-2 rounded-xl bg-slate-900/60 border border-slate-800/80 text-xs text-slate-400">
-              Catálogo: {pool.length} personajes
+              Catálogo: {pool.length}{' '}
+              {mode === 'animes' ? 'animes' : 'personajes'}
             </div>
           </div>
 
@@ -534,25 +660,33 @@ function ZoomOut({
               }`}
             >
               <img
-                src={round.character.image}
-                alt={isGameOver ? round.character.name : 'Personaje ampliado'}
+                src={targetImage}
+                alt={
+                  isGameOver
+                    ? targetName
+                    : mode === 'animes'
+                      ? 'Portada de anime ampliada'
+                      : 'Personaje ampliado'
+                }
                 style={{
                   transform: `scale(${currentZoom.scale})`,
                   transformOrigin: `${round.focalPoint.x}% ${round.focalPoint.y}%`,
                   filter: `blur(${currentZoom.blur}px)`,
                 }}
-                className="w-full h-full object-cover object-top transition-all duration-500 ease-out select-none pointer-events-none"
+                className={`w-full h-full object-cover ${
+                  mode === 'animes' ? 'object-center' : 'object-top'
+                } transition-all duration-500 ease-out select-none pointer-events-none`}
               />
             </div>
 
             {isGameOver && (
               <div className="mt-4 text-center">
                 <h2 className="text-2xl font-extrabold text-white">
-                  {round.character.name}
+                  {targetName}
                 </h2>
-                {round.character.subtitle && (
+                {targetSubtitle && (
                   <p className="text-sm text-teal-300 mt-0.5">
-                    {round.character.subtitle}
+                    {targetSubtitle}
                   </p>
                 )}
               </div>
@@ -594,16 +728,20 @@ function ZoomOut({
 
           {status === 'playing' ? (
             <SearchAutocomplete
-              key={round?.character?.id}
+              key={`${mode}-${round?.target?.id}`}
               items={pool}
               guessedIds={guessedIds}
-              mode="character"
+              mode={mode === 'animes' ? 'anime' : 'character'}
               theme="teal"
-              onSelect={handleGuessCharacter}
+              onSelect={handleGuess}
               placeholder={
-                source === 'global'
-                  ? `Escribe el nombre del personaje (${activeDifficulty.shortLabel})...`
-                  : 'Escribe el nombre del personaje...'
+                mode === 'animes'
+                  ? source === 'global'
+                    ? `Escribe el título del anime (${activeDifficulty.shortLabel})...`
+                    : 'Escribe el título del anime...'
+                  : source === 'global'
+                    ? `Escribe el nombre del personaje (${activeDifficulty.shortLabel})...`
+                    : 'Escribe el nombre del personaje...'
               }
               rightAction={
                 <button

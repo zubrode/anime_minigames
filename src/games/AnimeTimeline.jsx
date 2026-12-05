@@ -229,6 +229,8 @@ function AnimeTimeline({
   const [lastPlacedId, setLastPlacedId] = useState(null)
   const [feedback, setFeedback] = useState(null)
   const [status, setStatus] = useState('playing')
+  const [runStreak, setRunStreak] = useState(0)
+  const [runScore, setRunScore] = useState(0)
   const [scoreRowId, setScoreRowId] = useState(null)
   const [roundScore, setRoundScore] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -292,6 +294,8 @@ function AnimeTimeline({
         setLastPlacedId(null)
         setFeedback(null)
         setStatus('playing')
+        setRunStreak(0)
+        setRunScore(0)
         setScoreRowId(null)
         setRoundScore(0)
         setError(null)
@@ -372,6 +376,8 @@ function AnimeTimeline({
         setLastPlacedId(null)
         setFeedback(null)
         setStatus('playing')
+        setRunStreak(0)
+        setRunScore(0)
         setScoreRowId(null)
         setRoundScore(0)
         setLoading(false)
@@ -391,6 +397,9 @@ function AnimeTimeline({
 
     setLoading(true)
     setError(null)
+    setRunStreak(0)
+    setRunScore(0)
+    setScoreRowId(null)
     setSource(newSource)
   }
 
@@ -399,6 +408,9 @@ function AnimeTimeline({
 
     setLoading(true)
     setError(null)
+    setRunStreak(0)
+    setRunScore(0)
+    setScoreRowId(null)
     setDifficulty(newDifficulty)
   }
 
@@ -406,10 +418,20 @@ function AnimeTimeline({
     if (newMode === mode || loading) return
     setLoading(true)
     setError(null)
+    setRunStreak(0)
+    setRunScore(0)
+    setScoreRowId(null)
     setMode(newMode)
   }
 
   function handleStartNewRound() {
+    const keepRunAlive = status === 'won' && !versus?.enabled
+    if (!keepRunAlive && !versus?.enabled) {
+      setRunStreak(0)
+      setRunScore(0)
+      setScoreRowId(null)
+    }
+
     try {
       const round = createInitialRound(pool)
       setTimeline(round.timeline)
@@ -422,7 +444,6 @@ function AnimeTimeline({
       setLastPlacedId(null)
       setFeedback(null)
       setStatus('playing')
-      setScoreRowId(null)
       setRoundScore(0)
 
       if (versus?.enabled) {
@@ -480,17 +501,36 @@ function AnimeTimeline({
       setLastPlacedId(currentCard.id)
       setRoundScore(nextRoundScore)
 
+      let nextRunStreak = runStreak
+      let nextRunScore = runScore
+
       if (versus?.enabled) {
         versus.onAwardPoints(versus.currentTurn, pointsEarned)
       } else {
+        nextRunStreak = runStreak + 1
+        nextRunScore = runScore + pointsEarned
+        setRunStreak(nextRunStreak)
+        setRunScore(nextRunScore)
+
+        saveStats({
+          played: completed ? stats.played + 1 : stats.played,
+          won: completed ? stats.won + 1 : stats.won,
+          streak: nextRunStreak,
+          bestStreak: Math.max(stats.bestStreak, nextRunStreak),
+          totalScore: stats.totalScore + pointsEarned,
+        })
+
         const newRowId = await onSaveScore?.({
           rowId: scoreRowId,
           gameId: 'anime-timeline',
           modeLabel: getModeLabel(),
-          score: nextRoundScore,
+          score: nextRunScore,
           details: {
-            streak: nextCorrect,
-            correct: nextCorrect,
+            streak: nextRunStreak,
+            correct: nextRunStreak,
+            timelinesCompleted: Math.floor(
+              nextRunStreak / (TIMELINE_TARGET - 1)
+            ),
             timelineLength: nextTimeline.length,
             completed,
             difficulty: source === 'global' ? difficulty : 'list',
@@ -507,17 +547,6 @@ function AnimeTimeline({
         })
         setCurrentCard(null)
         setStatus('won')
-
-        if (!versus?.enabled) {
-          const nextStreak = stats.streak + 1
-          saveStats({
-            played: stats.played + 1,
-            won: stats.won + 1,
-            streak: nextStreak,
-            bestStreak: Math.max(stats.bestStreak, nextStreak),
-            totalScore: stats.totalScore + nextRoundScore,
-          })
-        }
         return
       }
 
@@ -560,6 +589,13 @@ function AnimeTimeline({
           type: 'loss',
           message: `❌ ${currentCard.name} salió el ${releaseText} (iba ${correctWhere}). No quedan más cartas disponibles.`,
         })
+        if (!versus?.enabled) {
+          saveStats({
+            ...stats,
+            played: stats.played + 1,
+            streak: 0,
+          })
+        }
         return
       }
 
@@ -588,7 +624,6 @@ function AnimeTimeline({
         ...stats,
         played: stats.played + 1,
         streak: 0,
-        totalScore: stats.totalScore + roundScore,
       })
     }
   }
@@ -781,23 +816,27 @@ function AnimeTimeline({
                 {lives > 0 ? '❤️'.repeat(lives) : '0 (Sin vidas)'}
               </strong>
               <span className="text-[11px] text-slate-400">
-                (Hitos: {milestonesEarned.three ? '✓3' : '3'} y{' '}
-                {milestonesEarned.seven ? '✓7' : '7'})
+                (Hitos: {milestonesEarned.three ? '3✓' : '3'} y{' '}
+                {milestonesEarned.seven ? '7✓' : '7'})
               </span>
             </div>
 
             {!versus?.enabled && (
               <>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                  🔥 Racha:{' '}
-                  <strong className="text-amber-400">{stats.streak}</strong>{' '}
-                  <span className="text-slate-500 text-xs">
-                    (Máx: {stats.bestStreak})
+                  Racha actual:{' '}
+                  <strong className="text-emerald-400">
+                    {runStreak} {runStreak === 1 ? 'acierto' : 'aciertos'}
+                  </strong>{' '}
+                  <span className="text-xs text-slate-400">
+                    ({runScore} pts)
                   </span>
                 </div>
                 <div className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm">
-                  ⭐ Partida:{' '}
-                  <strong className="text-indigo-300">{roundScore} pts</strong>
+                  🏆 Mejor racha:{' '}
+                  <strong className="text-amber-400">
+                    {stats.bestStreak}
+                  </strong>
                 </div>
               </>
             )}
@@ -1090,7 +1129,7 @@ function AnimeTimeline({
               >
                 {status === 'won'
                   ? `⏳ ¡Timeline completado (${timeline.length}/${TIMELINE_TARGET})!`
-                  : `💥 Fin de la partida (${timeline.length}/${TIMELINE_TARGET} en el timeline)`}
+                  : `💥 Fin de la racha (${timeline.length}/${TIMELINE_TARGET} en el tablero)`}
               </p>
 
               {status === 'lost' && currentCard && (
@@ -1118,10 +1157,23 @@ function AnimeTimeline({
 
               {!versus?.enabled && (
                 <p className="text-sm text-slate-300 mb-4">
-                  Puntuación de la partida:{' '}
-                  <strong className="text-indigo-300">{roundScore} pts</strong>{' '}
-                  ({correctCount}{' '}
-                  {correctCount === 1 ? 'acierto' : 'aciertos'}).
+                  {status === 'won' ? (
+                    <>
+                      Tablero: <strong className="text-emerald-300">+{roundScore} pts</strong> · Racha viva:{' '}
+                      <strong className="text-amber-300">
+                        {runStreak} {runStreak === 1 ? 'acierto' : 'aciertos'}
+                      </strong>{' '}
+                      (<strong className="text-indigo-300">{runScore} pts</strong> en el ranking).
+                    </>
+                  ) : (
+                    <>
+                      Racha final:{' '}
+                      <strong className="text-amber-300">
+                        {runStreak} {runStreak === 1 ? 'acierto' : 'aciertos'}
+                      </strong>{' '}
+                      (<strong className="text-indigo-300">{runScore} pts</strong> guardados en el ranking).
+                    </>
+                  )}
                 </p>
               )}
 
@@ -1131,7 +1183,9 @@ function AnimeTimeline({
               >
                 {versus?.enabled
                   ? `Nuevo Timeline (Turno de @${nextPlayer?.name}) →`
-                  : 'Jugar otro Timeline →'}
+                  : status === 'won'
+                    ? 'Continuar racha (Nuevo Timeline) →'
+                    : 'Empezar nueva racha →'}
               </button>
             </div>
           )}

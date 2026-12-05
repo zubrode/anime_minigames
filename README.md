@@ -21,14 +21,16 @@ An interactive web application of anime-themed minigames powered by the public *
 - **The Impostor:** Spot the odd one out among a group of anime or characters where all but one share a hidden trait, studio, genre, or voice actor.
 - **Tag Guess:** Identify the hidden anime from a progressive list of AniList community tags and spoiler-free theme percentages.
 - **OP/ED Quiz (AnimeThemes.moe Integration):** Identify the anime from its official opening and ending sequences powered by the **AnimeThemes.moe API**, featuring progressively unblurring video playback, lightweight `.ogg` audio fallback, and pre-bundled static snapshots for instant playback.
-- **Universal Difficulty Tiers (Top 250 / Top 500 / Top 750):** Selectable difficulty pools across all minigames, letting players scale the challenge from mainstream hits to deeper catalog cuts.
-- **Static JSON Snapshot & Instant Global Mode:** Pre-bundled top anime and character pools served via static JSON for instant, rate-limit-free gameplay in Global mode without exhausting AniList API quotas.
+- **Who Said It? (Animechan Integration):** Guess which character spoke a famous anime quote—with proper names censored as `[████]` to prevent self-spoilers—across two difficulty modes (**4 Multiple-Choice Options** from distinct series or **Free Search** for double points with an optional anime hint).
+- **AniFramed (TMDB Integration):** Framed-style progressive guessing game powered by **TMDB API** episode stills and backdrops, challenging players to identify the anime within 5 increasingly explicit frames.
+- **Universal Difficulty Tiers (Top 250 / Top 500 / Top 750):** Selectable difficulty pools across catalog-based minigames, letting players scale the challenge from mainstream hits to deeper catalog cuts.
+- **Static JSON Snapshots & Instant Global Mode:** Pre-bundled anime, character, theme, quote, and frame pools served via static JSON snapshots for instant, rate-limit-free gameplay without exhausting external API quotas.
 - **User Accounts & Leaderboards (Global & Per-Minigame):** Private username/password authentication powered by **Supabase**, featuring persistent player profiles, an overall **Global Cup** ranking, and individual leaderboards for each minigame.
 - **Interactive Minigame Previews & Redesigned UI:** Modernized visual interface across the entire hub with interactive minigame previews before starting a match.
-- **Refined Gameplay & Search Controls:** Streamlined in-game controls and faster, more responsive anime search filtering across guess-based modes.
+- **Refined Gameplay & Search Controls:** Streamlined in-game controls and faster, more responsive anime and character search filtering across guess-based modes.
 - **Local Multiplayer & Shared Lists:** Connect up to two public AniList profiles simultaneously to compete locally or filter game pools using both users' shared/combined anime lists.
 - **AniList Public Profile Sync:** Connect any public AniList username (with avatar display) to filter game pools using that user's personal anime list instead of the global catalog.
-- **Serverless Architecture & Vercel Deployment:** Hosted on **Vercel** for seamless online access across devices, querying the AniList GraphQL API directly from the client and persisting user scores via Supabase without a custom backend server.
+- **Serverless Architecture & Vercel Deployment:** Hosted on **Vercel** for seamless online access across devices, querying APIs directly or via static snapshots and persisting user scores via Supabase without a custom backend server.
 ---
 
 ## 🛠️ Tech Stack
@@ -57,13 +59,14 @@ An interactive web application of anime-themed minigames powered by the public *
 - [x] **Anime Timeline:** Arrange anime titles or characters in chronological order based on their original release or premiere date.
 - [x] **The Impostor:** Spot the odd one out among a group of anime or characters where all but one share a hidden trait, studio, genre, or voice actor.
 - [x] **Tag Guess:** Identify the hidden anime from a progressive list of AniList community tags and spoiler-free theme percentages.
-- [x] **Static JSON Snapshot for Global Mode:** Pre-bundle top anime and character pools into a static JSON file for instant, rate-limit-free Global mode gameplay.
+- [x] **Static JSON Snapshot for Global Mode:** Pre-bundle top anime, character, theme, quote, and frame pools into static JSON files for instant, rate-limit-free Global mode gameplay.
 - [x] **Global Difficulty Tiers (Top 250 / Top 500 / Top 750):** Add selectable pool-depth difficulty levels across all minigames.
-- [x] **Opening / Ending Blind Test (AnimeThemes.moe API):** Guess the anime from short audio/video clips of its official openings and endings.
+- [x] **OP/ED Quiz (AnimeThemes.moe API):** Guess the anime from short audio/video clips of its official openings and endings.
+- [x] **Multi-API Integration:** Expand data sources with complementary anime APIs (AniList, AnimeThemes.moe, Animechan, TMDB) via static JSON snapshots for richer game modes and rate-limit resilience.
+- [x] **Who Said It? (Animechan API):** Identify the character behind iconic quotes with censored proper nouns (`[████]`), offering both 4 multiple-choice options and a double-points free search mode.
+- [x] **AniFramed (TMDB API):** Framed-style progressive guessing game using official episode stills and backdrops, challenging players to identify the anime within 5 increasingly explicit frames.
 - [ ] **AniConnections:** 4x4 grid challenge where players group 16 characters into 4 hidden categories based on shared traits, roles, or franchises.
 - [ ] **AniTier:** Interactive drag-and-drop tier list builder using titles from your personal AniList profile or a randomized anime pool.
-- [ ] **Multi-API Integration:** Expand data sources with complementary anime APIs (AnimeThemes, Jikan/MAL, Kitsu, Animechan/Nekos.best) for richer game modes and fallback resilience.
-- [ ] **Quote & GIF Guess (Animechan / Reaction APIs):** Identify the character or series behind iconic quotes and animated reaction GIFs.
 - [ ] **Six Degrees of Anime:** Connect two seemingly unrelated anime in the fewest possible hops using shared studios, voice actors, or franchise relations.
 - [ ] **List Detective:** Spot the outlier title a connected AniList user rated poorly (or dropped) among three of their highest-rated favorites.
 - [ ] **Studio Roulette:** Spin a randomized combination of animation studio, genre, or decade and name as many matching anime as possible before time runs out.
