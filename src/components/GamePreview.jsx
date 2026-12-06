@@ -489,6 +489,134 @@ function GamePreview({ gameId }) {
         </div>
       )
 
+    case 'list-detective':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex flex-col items-center justify-between select-none">
+          <span className="px-2 py-0.5 rounded bg-lime-500/15 border border-lime-400/40 text-[9px] font-bold text-lime-300">
+            🧐 @usuario · ¿Nota ≤ 7?
+          </span>
+
+          <div className="grid grid-cols-4 gap-1.5 w-full">
+            <div className="h-14 rounded-lg bg-slate-900 border border-emerald-500/50 flex flex-col items-center justify-center gap-0.5">
+              <span className="text-xs">⭐</span>
+              <span className="text-[8px] text-emerald-300 font-extrabold">
+                9.0
+              </span>
+            </div>
+            <div className="h-14 rounded-lg bg-rose-950/60 border-2 border-rose-400 flex flex-col items-center justify-center gap-0.5 shadow shadow-rose-500/20">
+              <span className="text-xs">🐑</span>
+              <span className="text-[8px] text-rose-300 font-extrabold">
+                6.0
+              </span>
+            </div>
+            <div className="h-14 rounded-lg bg-slate-900 border border-emerald-500/50 flex flex-col items-center justify-center gap-0.5">
+              <span className="text-xs">⭐</span>
+              <span className="text-[8px] text-emerald-300 font-extrabold">
+                8.5
+              </span>
+            </div>
+            <div className="h-14 rounded-lg bg-slate-900 border border-emerald-500/50 flex flex-col items-center justify-center gap-0.5">
+              <span className="text-xs">⭐</span>
+              <span className="text-[8px] text-emerald-300 font-extrabold">
+                9.5
+              </span>
+            </div>
+          </div>
+
+          <div className="text-[8px] text-slate-400 font-semibold">
+            3 favoritos (≥8) · 1 oveja negra (≤7)
+          </div>
+        </div>
+      )
+
+    case 'slot-machine':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex flex-col items-center justify-between select-none">
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-0.5 rounded bg-yellow-500/15 border border-yellow-400/40 text-[9px] font-extrabold text-yellow-300">
+              🎰 3 Rodillos
+            </span>
+            <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/40 text-[9px] font-extrabold text-emerald-300">
+              4 / 8 · ⏱️ 60s
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 w-full">
+            <div className="h-12 rounded-lg bg-slate-900 border border-amber-400/70 flex flex-col items-center justify-center px-1">
+              <span className="text-[7px] text-slate-400 font-bold">
+                GÉNERO
+              </span>
+              <span className="text-[9px] font-extrabold text-amber-300 truncate">
+                Action
+              </span>
+            </div>
+            <div className="h-12 rounded-lg bg-slate-900 border border-amber-400/70 flex flex-col items-center justify-center px-1">
+              <span className="text-[7px] text-slate-400 font-bold">TAG</span>
+              <span className="text-[9px] font-extrabold text-amber-300 truncate">
+                Time Travel
+              </span>
+            </div>
+            <div className="h-12 rounded-lg bg-slate-900 border border-amber-400/70 flex flex-col items-center justify-center px-1">
+              <span className="text-[7px] text-slate-400 font-bold">
+                DÉCADA
+              </span>
+              <span className="text-[9px] font-extrabold text-amber-300 truncate">
+                2010s
+              </span>
+            </div>
+          </div>
+
+          <div className="text-[8px] text-slate-400 font-semibold">
+            +20 pts por anime · +100 pts pleno
+          </div>
+        </div>
+      )
+
+    case 'ani-puzzle':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex items-center justify-center gap-4 select-none">
+          <div className="w-18 h-26 rounded-lg bg-slate-900 border border-blue-500/40 p-1 grid grid-cols-3 gap-0.5">
+            <div className="rounded-xs bg-indigo-500/40 border border-indigo-400/40 flex items-center justify-center text-[8px] font-bold text-white">
+              1
+            </div>
+            <div className="rounded-xs bg-blue-500/35 border border-blue-400/40 flex items-center justify-center text-[8px] font-bold text-white">
+              2
+            </div>
+            <div className="rounded-xs bg-cyan-500/35 border border-cyan-400/40 flex items-center justify-center text-[8px] font-bold text-white">
+              3
+            </div>
+            <div className="rounded-xs bg-indigo-500/30 border border-indigo-400/40 flex items-center justify-center text-[8px] font-bold text-white">
+              4
+            </div>
+            <div className="rounded-xs bg-blue-500/40 border border-blue-400/40 flex items-center justify-center text-[8px] font-bold text-white">
+              5
+            </div>
+            <div className="rounded-xs bg-cyan-500/30 border border-cyan-400/40 flex items-center justify-center text-[8px] font-bold text-white">
+              6
+            </div>
+            <div className="rounded-xs bg-indigo-500/35 border border-indigo-400/40 flex items-center justify-center text-[8px] font-bold text-white">
+              7
+            </div>
+            <div className="rounded-xs bg-emerald-500/40 border border-emerald-400 flex items-center justify-center text-[8px] font-bold text-emerald-200">
+              8
+            </div>
+            <div className="rounded-xs bg-slate-950 border border-dashed border-slate-700" />
+          </div>
+
+          <div className="flex flex-col gap-1.5 text-[9px] font-bold">
+            <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">
+              🧩 3×3 · 4×4 · 5×5
+            </span>
+            <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              🎯 Par óptimo: 100 pts
+            </span>
+            <span className="text-[8px] text-slate-400">
+              Clic o flechas ↑ ↓ ← →
+            </span>
+          </div>
+        </div>
+      )
+
     default:
       return null
   }

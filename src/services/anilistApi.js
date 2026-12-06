@@ -1966,6 +1966,107 @@ export async function fetchImpostorCharactersMultiplayer(
   const sortedPair = [user1Name.toLowerCase(), user2Name.toLowerCase()]
     .sort()
     .join('-')
-  const cacheKey = `impostor-multi-chars-v2-${sortedPair}-${combineMode}-${includePlanning ? 'all' : 'watched'}`
+  const cacheKey = `multi-impostor-chars-v2-${sortedPair}-${combineMode}-${includePlanning ? 'all' : 'watched'}`
   return fetchImpostorCharactersFromAnimeIds(selectedIds, cacheKey)
+}
+
+// ======================================================
+// LIST DETECTIVE (Animes puntuados por un usuario)
+// ======================================================
+
+const RATED_LIST_ALLOWED_STATUSES = new Set([
+  'COMPLETED',
+  'CURRENT',
+  'PAUSED',
+  'DROPPED',
+])
+
+export async function fetchUserRatedList(username) {
+  const cleanName = String(username || '').trim()
+  if (!cleanName) {
+    throw new Error('Debes indicar un nombre de usuario de AniList.')
+  }
+
+  const cacheKey = `user-rated-list-v1-${cleanName.toLowerCase()}`
+
+  return cachedFetch(
+    cacheKey,
+    async () => {
+      const query = `
+        query ($userName: String) {
+          MediaListCollection(userName: $userName, type: ANIME) {
+            lists {
+              entries {
+                status
+                score(format: POINT_100)
+                media {
+                  id
+                  isAdult
+                  title {
+                    romaji
+                    english
+                  }
+                  coverImage {
+                    large
+                    extraLarge
+                  }
+                  format
+                  episodes
+                  seasonYear
+                  genres
+                  averageScore
+                  studios(isMain: true) {
+                    nodes {
+                      name
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      `
+
+      const data = await runGraphQLQuery(query, { userName: cleanName })
+      const lists = data.MediaListCollection?.lists || []
+      const uniqueMap = new Map()
+
+      for (const list of lists) {
+        for (const entry of list.entries || []) {
+          const media = entry.media
+          if (!media || media.isAdult) continue
+          if (!RATED_LIST_ALLOWED_STATUSES.has(entry.status)) continue
+
+          const score = Number(entry.score) || 0
+          if (score <= 0) continue
+
+          if (uniqueMap.has(media.id)) continue
+
+          const mainStudio = media.studios?.nodes?.[0]
+
+          uniqueMap.set(media.id, {
+            id: media.id,
+            title: media.title,
+            coverImage: media.coverImage,
+            format: media.format || null,
+            episodes: media.episodes || null,
+            seasonYear: media.seasonYear || null,
+            genres: media.genres || [],
+            studios: {
+              nodes: mainStudio ? [{ name: mainStudio.name }] : [],
+            },
+            averageScore: media.averageScore || null,
+            status: entry.status,
+            score,
+            isFavorite: score >= 80,
+            isOutlier: score > 0 && score <= 70,
+            tier: score >= 80 ? 'favorite' : score <= 70 ? 'outlier' : 'mid',
+          })
+        }
+      }
+
+      return Array.from(uniqueMap.values())
+    },
+    USER_CACHE_TTL_MS
+  )
 }

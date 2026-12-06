@@ -27,6 +27,9 @@ export const GAMES_CATALOG = [
   { id: 'theme-guess', name: 'OP / ED Quiz', emoji: '🎵' },
   { id: 'who-said-it', name: 'Who Said It?', emoji: '💬' },
   { id: 'aniframed', name: 'AniFramed', emoji: '🎬' },
+  { id: 'list-detective', name: 'List Detective', emoji: '🧐' },
+  { id: 'slot-machine', name: 'Slot Machine', emoji: '🎰' },
+  { id: 'ani-puzzle', name: 'AniPuzzle', emoji: '🧩' },
 ]
 
 function normalizeUsername(username) {

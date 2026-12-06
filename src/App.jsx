@@ -9,10 +9,13 @@ import AniCard from './games/AniCard'
 import AniFramed from './games/AniFramed'
 import AnimeChain from './games/AnimeChain'
 import AnimeTimeline from './games/AnimeTimeline'
+import AniPuzzle from './games/AniPuzzle'
 import AniWordle from './games/AniWordle'
 import Hangman from './games/Hangman'
 import HigherOrLower from './games/HigherOrLower'
+import ListDetective from './games/ListDetective'
 import SeiyuuConnection from './games/SeiyuuConnection'
+import SlotMachine from './games/SlotMachine'
 import Synopsis from './games/Synopsis'
 import TagGuess from './games/TagGuess'
 import TheImpostor from './games/TheImpostor'
@@ -1003,6 +1006,78 @@ function App() {
                   Jugar →
                 </button>
               </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-lime-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <GamePreview gameId="list-detective" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🧐</span> List Detective
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-lime-500/15 text-lime-300 border border-lime-500/30 shrink-0">
+                      Listas AniList
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Encuentra la oveja negra (nota ≤ 7) entre 4 animes de la
+                    lista puntuada de un usuario.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('list-detective')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-lime-500 hover:bg-lime-400 text-slate-950 transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-yellow-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <GamePreview gameId="slot-machine" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🎰</span> Slot Machine
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-yellow-500/15 text-yellow-300 border border-yellow-500/30 shrink-0">
+                      60s · 3 Rodillos
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Gira los rodillos (Género + Tag + Década) y nombra todos
+                    los animes válidos antes de que acabe el tiempo.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('slot-machine')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-yellow-400 hover:bg-yellow-300 text-slate-950 transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-blue-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <GamePreview gameId="ani-puzzle" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🧩</span> AniPuzzle
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 shrink-0">
+                      3×3 · 4×4 · 5×5
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Reconstruye portadas anime deslizando fichas y alcanza el
+                    par óptimo de movimientos.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('ani-puzzle')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-blue-600 hover:bg-blue-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -1329,6 +1404,73 @@ function App() {
               </p>
             </header>
             <AniFramed
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+              onSaveScore={handleSaveScore}
+            />
+          </div>
+        )}
+
+        {activeGame === 'list-detective' && (
+          <div>
+            <header className="text-center mb-8">
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🧐 List Detective
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Encuentra la oveja negra entre 4 animes puntuados en la lista de
+                un usuario
+              </p>
+            </header>
+            <ListDetective
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              versus={versusConfig}
+              onSaveScore={handleSaveScore}
+            />
+          </div>
+        )}
+
+        {activeGame === 'slot-machine' && (
+          <div>
+            <header className="text-center mb-8">
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🎰 Slot Machine
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Gira 3 rodillos (Género + Tag + Década) y nombra todos los
+                animes posibles en 60 segundos
+              </p>
+            </header>
+            <SlotMachine
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+              onSaveScore={handleSaveScore}
+            />
+          </div>
+        )}
+
+        {activeGame === 'ani-puzzle' && (
+          <div>
+            <header className="text-center mb-8">
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🧩 AniPuzzle
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Desliza las fichas para reconstruir la portada en el menor
+                número de movimientos
+              </p>
+            </header>
+            <AniPuzzle
               key={playersKey}
               player1={player1}
               player2={player2}

@@ -23,6 +23,9 @@ An interactive web application of anime-themed minigames powered by the public *
 - **OP/ED Quiz (AnimeThemes.moe Integration):** Identify the anime from its official opening and ending sequences powered by the **AnimeThemes.moe API**, featuring progressively unblurring video playback, lightweight `.ogg` audio fallback, and pre-bundled static snapshots for instant playback.
 - **Who Said It? (Animechan Integration):** Guess which character spoke a famous anime quote—with proper names censored as `[████]` to prevent self-spoilers—across two difficulty modes (**4 Multiple-Choice Options** from distinct series or **Free Search** for double points with an optional anime hint).
 - **AniFramed (TMDB Integration):** Framed-style progressive guessing game powered by **TMDB API** episode stills and backdrops, challenging players to identify the anime within 5 increasingly explicit frames.
+- **List Detective:** Spot the outlier title a connected AniList user rated `7/10` or lower among three of their `8/10+` favorites, featuring automatic cross-list challenges in 2-player mode.
+- **Slot Machine:** Spin a 3-reel slot machine (`Genre` · `Tag` · `Decade`) with guaranteed playable combinations and name as many matching anime as possible within 60 seconds, earning a `+100 pts` full-clear bonus for finding every valid match.
+- **AniPuzzle:** Classic sliding tile puzzle (`3×3`, `4×4`, or `5×5`) where players reconstruct scrambled anime cover art with move-par scoring, optional tile numbers, quick peeks, and persistent cumulative score tracking across rounds.
 - **Universal Difficulty Tiers (Top 250 / Top 500 / Top 750):** Selectable difficulty pools across catalog-based minigames, letting players scale the challenge from mainstream hits to deeper catalog cuts.
 - **Static JSON Snapshots & Instant Global Mode:** Pre-bundled anime, character, theme, quote, and frame pools served via static JSON snapshots for instant, rate-limit-free gameplay without exhausting external API quotas.
 - **User Accounts & Leaderboards (Global & Per-Minigame):** Private username/password authentication powered by **Supabase**, featuring persistent player profiles, an overall **Global Cup** ranking, and individual leaderboards for each minigame.
@@ -65,13 +68,13 @@ An interactive web application of anime-themed minigames powered by the public *
 - [x] **Multi-API Integration:** Expand data sources with complementary anime APIs (AniList, AnimeThemes.moe, Animechan, TMDB) via static JSON snapshots for richer game modes and rate-limit resilience.
 - [x] **Who Said It? (Animechan API):** Identify the character behind iconic quotes with censored proper nouns (`[████]`), offering both 4 multiple-choice options and a double-points free search mode.
 - [x] **AniFramed (TMDB API):** Framed-style progressive guessing game using official episode stills and backdrops, challenging players to identify the anime within 5 increasingly explicit frames.
+- [x] **List Detective:** Spot the outlier title a connected AniList user rated `7/10` or lower among three of their `8/10+` favorites, featuring cross-list challenges in 2-player mode.
+- [x] **Slot Machine:** Spin a 3-reel combination (`Genre` · `Tag` · `Decade`) and name as many matching anime as possible before time runs out, with a full-clear bonus.
+- [x] **AniPuzzle:** Classic sliding tile puzzle (`3×3`, `4×4`, `5×5`) to reconstruct scrambled anime cover art with move-par scoring and cumulative session points.
 - [ ] **AniConnections:** 4x4 grid challenge where players group 16 characters into 4 hidden categories based on shared traits, roles, or franchises.
 - [ ] **AniTier:** Interactive drag-and-drop tier list builder using titles from your personal AniList profile or a randomized anime pool.
 - [ ] **Six Degrees of Anime:** Connect two seemingly unrelated anime in the fewest possible hops using shared studios, voice actors, or franchise relations.
-- [ ] **List Detective:** Spot the outlier title a connected AniList user rated poorly (or dropped) among three of their highest-rated favorites.
-- [ ] **Studio Roulette:** Spin a randomized combination of animation studio, genre, or decade and name as many matching anime as possible before time runs out.
 - [ ] **Anime Draft:** Draft a 5-anime roster across 5 randomized rounds and battle against the CPU or a local opponent across AniList stat categories.
-- [ ] **Cover Puzzle:** Reconstruct scrambled anime cover art on a sliding or swappable grid in the fewest moves or fastest time.
 - [ ] **Character Silhouette:** Identify a character from a solid black silhouette that gradually reveals color and detail with each failed attempt.
 - [ ] **Color Palette Guess:** Deduce the hidden anime from the 5 dominant colors extracted from its official cover art alongside minimal metadata clues.
 - [ ] **Cast Reveal:** Identify the mystery anime as its supporting cast and voice actors are revealed one by one before reaching the main protagonists.

@@ -501,8 +501,8 @@ function AnimeTimeline({
       setLastPlacedId(currentCard.id)
       setRoundScore(nextRoundScore)
 
-      let nextRunStreak = runStreak
-      let nextRunScore = runScore
+      let nextRunStreak
+      let nextRunScore
 
       if (versus?.enabled) {
         versus.onAwardPoints(versus.currentTurn, pointsEarned)
