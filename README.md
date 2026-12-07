@@ -26,6 +26,7 @@ An interactive web application of anime-themed minigames powered by the public *
 - **List Detective:** Spot the outlier title a connected AniList user rated `7/10` or lower among three of their `8/10+` favorites, featuring automatic cross-list challenges in 2-player mode.
 - **Slot Machine:** Spin a 3-reel slot machine (`Genre` · `Tag` · `Decade`) with guaranteed playable combinations and name as many matching anime as possible within 60 seconds, earning a `+100 pts` full-clear bonus for finding every valid match.
 - **AniPuzzle:** Classic sliding tile puzzle (`3×3`, `4×4`, or `5×5`) where players reconstruct scrambled anime cover art with move-par scoring, optional tile numbers, quick peeks, and persistent cumulative score tracking across rounds.
+- **AniWho?**: Classic "Guess Who?" deduction board game featuring 4×4 grids of anime or characters (max 2 characters per franchise), Mad-Libs style attribute question builder with custom `localStorage` questions, Solo mode with auto-evaluation and optional auto-flip, and 2-Player Local mode with separate boards, cross-target selection, and manual YES/NO responses.
 - **Universal Difficulty Tiers (Top 250 / Top 500 / Top 750):** Selectable difficulty pools across catalog-based minigames, letting players scale the challenge from mainstream hits to deeper catalog cuts.
 - **Static JSON Snapshots & Instant Global Mode:** Pre-bundled anime, character, theme, quote, and frame pools served via static JSON snapshots for instant, rate-limit-free gameplay without exhausting external API quotas.
 - **User Accounts & Leaderboards (Global & Per-Minigame):** Private username/password authentication powered by **Supabase**, featuring persistent player profiles, an overall **Global Cup** ranking, and individual leaderboards for each minigame.
@@ -71,6 +72,7 @@ An interactive web application of anime-themed minigames powered by the public *
 - [x] **List Detective:** Spot the outlier title a connected AniList user rated `7/10` or lower among three of their `8/10+` favorites, featuring cross-list challenges in 2-player mode.
 - [x] **Slot Machine:** Spin a 3-reel combination (`Genre` · `Tag` · `Decade`) and name as many matching anime as possible before time runs out, with a full-clear bonus.
 - [x] **AniPuzzle:** Classic sliding tile puzzle (`3×3`, `4×4`, `5×5`) to reconstruct scrambled anime cover art with move-par scoring and cumulative session points.
+- [x] **AniWho?:** Classic "Guess Who?" deduction board where players filter 16 characters or anime by AniList attributes to isolate the secret target.
 - [ ] **AniConnections:** 4x4 grid challenge where players group 16 characters into 4 hidden categories based on shared traits, roles, or franchises.
 - [ ] **AniTier:** Interactive drag-and-drop tier list builder using titles from your personal AniList profile or a randomized anime pool.
 - [ ] **Six Degrees of Anime:** Connect two seemingly unrelated anime in the fewest possible hops using shared studios, voice actors, or franchise relations.
@@ -78,7 +80,6 @@ An interactive web application of anime-themed minigames powered by the public *
 - [ ] **Character Silhouette:** Identify a character from a solid black silhouette that gradually reveals color and detail with each failed attempt.
 - [ ] **Color Palette Guess:** Deduce the hidden anime from the 5 dominant colors extracted from its official cover art alongside minimal metadata clues.
 - [ ] **Cast Reveal:** Identify the mystery anime as its supporting cast and voice actors are revealed one by one before reaching the main protagonists.
-- [ ] **AniWho?:** Classic "Guess Who?" deduction board where players filter 16 characters or anime by AniList attributes to isolate the secret target.
 - [ ] **AniGrid:** 3x3 Immaculate Grid-style matrix challenge where players fill each cell with a unique anime matching both row and column criteria.
 - [ ] **Profile Customization & Settings:** Dedicated user profile view to manage default AniList handles, avatars, and account preferences, alongside lifetime player statistics.
 - [ ] **Achievements & Milestone Badges:** Unlockable achievement system rewarding streaks, accuracy milestones, and mastery across individual minigames.

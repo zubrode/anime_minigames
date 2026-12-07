@@ -617,6 +617,46 @@ function GamePreview({ gameId }) {
         </div>
       )
 
+    case 'ani-who':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex flex-col justify-between select-none">
+          <div className="flex items-center justify-between gap-2">
+            <span className="px-2 py-0.5 rounded bg-pink-500/15 border border-pink-400/40 text-[8px] font-bold text-pink-200 truncate">
+              ¿Su género es Mujer?
+            </span>
+            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[8px] font-extrabold shrink-0">
+              ✅ SÍ
+            </span>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1.5 w-full">
+            <div className="h-12 rounded-lg bg-slate-900 border border-pink-400/60 flex flex-col items-center justify-center text-xs">
+              <span>🧙‍♀️</span>
+              <span className="text-[7px] text-pink-200 font-bold">Activa</span>
+            </div>
+            <div className="h-12 rounded-lg bg-slate-950 border border-slate-800 opacity-35 flex flex-col items-center justify-center text-xs">
+              <span>🥷</span>
+              <span className="text-[7px] text-slate-500 font-bold">✕</span>
+            </div>
+            <div className="h-12 rounded-lg bg-slate-900 border border-amber-400/80 flex flex-col items-center justify-center text-xs shadow shadow-amber-500/15">
+              <span>🎯</span>
+              <span className="text-[7px] text-amber-300 font-extrabold">
+                ¿Este?
+              </span>
+            </div>
+            <div className="h-12 rounded-lg bg-slate-950 border border-slate-800 opacity-35 flex flex-col items-center justify-center text-xs">
+              <span>🤖</span>
+              <span className="text-[7px] text-slate-500 font-bold">✕</span>
+            </div>
+          </div>
+
+          <div className="flex justify-between text-[8px] text-slate-400 font-semibold">
+            <span>16 Cartas · Deducción</span>
+            <span>🤖 Solo / 🎭 2P</span>
+          </div>
+        </div>
+      )
+
     default:
       return null
   }

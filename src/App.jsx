@@ -1,5 +1,3 @@
-// src/App.jsx
-
 import { useEffect, useState } from 'react'
 import AuthGate from './components/AuthGate'
 import GamePreview from './components/GamePreview'
@@ -10,6 +8,7 @@ import AniFramed from './games/AniFramed'
 import AnimeChain from './games/AnimeChain'
 import AnimeTimeline from './games/AnimeTimeline'
 import AniPuzzle from './games/AniPuzzle'
+import AniWho from './games/AniWho'
 import AniWordle from './games/AniWordle'
 import Hangman from './games/Hangman'
 import HigherOrLower from './games/HigherOrLower'
@@ -1078,6 +1077,30 @@ function App() {
                   Jugar →
                 </button>
               </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-pink-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <GamePreview gameId="ani-who" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🎭</span> AniWho?
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-pink-500/15 text-pink-300 border border-pink-500/30 shrink-0">
+                      16 Cartas
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Clásico &ldquo;¿Quién es quién?&rdquo; de deducción sobre
+                    tableros de 16 personajes o animes en Solo o 2P.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('ani-who')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-pink-600 hover:bg-pink-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -1471,6 +1494,29 @@ function App() {
               </p>
             </header>
             <AniPuzzle
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+              onSaveScore={handleSaveScore}
+            />
+          </div>
+        )}
+
+        {activeGame === 'ani-who' && (
+          <div>
+            <header className="text-center mb-8">
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🎭 AniWho?
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Filtra 16 personajes o animes por sus atributos hasta aislar al
+                objetivo secreto
+              </p>
+            </header>
+            <AniWho
               key={playersKey}
               player1={player1}
               player2={player2}

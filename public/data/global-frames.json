@@ -22,7 +22,7 @@
             "https://image.tmdb.org/t/p/w780/eBDbxFioIZQx7Nu0vOEQVP4cCIq.jpg",
             "https://image.tmdb.org/t/p/w780/e363TDn4uP8jP7kHAXQfHAs6HTR.jpg"
         ],
-        "curated": false
+        "curated": true
     },
     {
         "anilistId": 101922,
@@ -41,13 +41,13 @@
         ],
         "coverImage": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx101922-WBsBl0ClmgYL.jpg",
         "frames": [
-            "https://image.tmdb.org/t/p/w780/4GeXmmkzRBduK2KXMGMrLlKYg44.jpg",
-            "https://image.tmdb.org/t/p/w780/aR1bB3ltg1FjGc6N3xBpiYz7Huo.jpg",
-            "https://image.tmdb.org/t/p/w780/r2MZH3snLABIpqUPj8YOF9HIaBf.jpg",
-            "https://image.tmdb.org/t/p/w780/m9sWQLtoU1G5jdHOYUnykin0xxw.jpg",
-            "https://image.tmdb.org/t/p/w780/l2C38X6RsbD5gom4iGvFe6yuPEy.jpg"
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/rQ3FLm0soeZ5bXP8XeNyEJWpOCT.jpg",
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/oa3rVcE4H6PkbwJ8IWbDZ4EMHP0.jpg",
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/pQ1tfWiF5zuj1J8AP5GrbYX55nZ.jpg",
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/lKQmmq1rnK2fat40k7AGr10NJrF.jpg",
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/qEj6Jj84zlUeEwX9c4mIeteHe23.jpg"
         ],
-        "curated": false
+        "curated": true
     },
     {
         "anilistId": 113415,
@@ -66,13 +66,14 @@
         ],
         "coverImage": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx113415-LHBAeoZDIsnF.jpg",
         "frames": [
-            "https://image.tmdb.org/t/p/w780/p7iB7X4BBr1vxeIjfeIelKZWaeS.jpg",
-            "https://image.tmdb.org/t/p/w780/ggoWW4AChFzqNkVNr941EhRqTiX.jpg",
-            "https://image.tmdb.org/t/p/w780/k5U9vkpy31UiqCkEc6x6OPBBB0R.jpg",
-            "https://image.tmdb.org/t/p/w780/foMCHRzZVfCTvrmfWWeWViBzvZH.jpg",
-            "https://image.tmdb.org/t/p/w780/iKKQpS7Utuxupv7mOqd1YlAfNWw.jpg"
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/doIPYEW5bU3ukro6JF73FHLznHL.jpg",
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/qEwlp3jlpJxXdmcg72QnDsieh1p.jpg",
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/1Bv6JyuVyiqQxjGQgWXTeKQf3in.jpg",
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/uLhqy9kb9jieoeGMq1aqOl7F7L.jpg",
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/mGClAJnRBqcWLsUP4jRQFQrOTZn.jpg"
+            
         ],
-        "curated": false
+        "curated": true
     },
     {
         "anilistId": 1535,
@@ -91,13 +92,13 @@
         ],
         "coverImage": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx1535-kUgkcrfOrkUM.jpg",
         "frames": [
-            "https://image.tmdb.org/t/p/w780/5J62ABo9G1OrTYbLeShozI5uBwg.jpg",
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/l8sjouR2QdaMXJUeXZx1MziQ8WS.jpg",
             "https://image.tmdb.org/t/p/w780/1VouuwwuJmZa2j5RbNTV62qQy3J.jpg",
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/n5mJigQg22RnYGiMnghToFztmpB.jpg",
             "https://image.tmdb.org/t/p/w780/63fCP6HZf5EbP6muq2mcYh6Lvc8.jpg",
-            "https://image.tmdb.org/t/p/w780/k0g0yiL74LSp8JodQVjted6YMJf.jpg",
-            "https://image.tmdb.org/t/p/w780/5DB79iXXP7dhJHdUVC86y5YDQ8i.jpg"
+            "https://media.themoviedb.org/t/p/w1000_and_h563_face/bu2AEicip0Krkon3oCj1AK8IY4c.jpg"
         ],
-        "curated": false
+        "curated": true
     },
     {
         "anilistId": 21459,
