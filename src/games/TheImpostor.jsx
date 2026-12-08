@@ -12,6 +12,9 @@ const IMPOSTOR_STATS_KEY = 'the_impostor_stats_by_key'
 const BASE_POINTS_NO_HINT = 20
 const BASE_POINTS_WITH_HINT = 10
 
+let cachedTraits = null
+let traitsLoadPromise = null
+
 const DIFFICULTY_OPTIONS = [
   {
     id: 'top250',
@@ -77,6 +80,77 @@ const FORMAT_LABELS = {
   MUSIC: 'Musical',
 }
 
+const HAIR_COLOR_LABELS = {
+  black: 'Negro',
+  brown: 'Castaño',
+  blonde: 'Rubio',
+  white_silver: 'Blanco o Plateado',
+  red: 'Rojo',
+  pink: 'Rosa',
+  blue: 'Azul',
+  green: 'Verde',
+  purple: 'Morado',
+  orange: 'Naranja',
+  multicolor: 'Multicolor',
+  bald: 'Calvo',
+}
+
+const HAIR_LENGTH_LABELS = {
+  short: 'Corto',
+  medium: 'Media melena',
+  long: 'Largo',
+  bald: 'Calvo',
+}
+
+const EYE_COLOR_LABELS = {
+  black: 'Negros',
+  brown: 'Marrones',
+  blue: 'Azules',
+  green: 'Verdes',
+  red: 'Rojos',
+  yellow_gold: 'Amarillos o Dorados',
+  purple: 'Morados',
+  grey: 'Grises',
+  pink: 'Rosas',
+  heterochromia: 'Heterocromía',
+  closed_hidden: 'Cerrados u Ocultos',
+}
+
+const HEIGHT_LABELS = {
+  short: 'Baja (< 1,65 m)',
+  average: 'Media (1,65 - 1,94 m)',
+  tall: 'Muy alta (≥ 1,95 m)',
+}
+
+const AGE_GROUP_LABELS = {
+  child: 'Niño/a (< 13)',
+  teen: 'Adolescente (13-17)',
+  young_adult: 'Adulto joven (18-29)',
+  adult: 'Adulto (30-59)',
+  elderly_or_immortal: 'Anciano o Inmortal (60+)',
+}
+
+const SPECIES_LABELS = {
+  human: 'Humano',
+  non_human: 'No humano',
+}
+
+const FEATURE_LABELS = {
+  glasses: 'Gafas',
+  scar: 'Cicatriz visible',
+  hat_headwear: 'Sombrero o tocado',
+  mask_eyepatch: 'Máscara o parche',
+  facial_hair: 'Vello facial',
+  sword_weapon: 'Espada o arma',
+  armor: 'Armadura',
+  school_uniform: 'Uniforme escolar',
+  suit_tie: 'Traje o corbata',
+  wings: 'Alas',
+  horns_ears: 'Cuernos u orejas especiales',
+  tattoo_markings: 'Tatuajes o marcas',
+  cigarette_pipe: 'Cigarrillo o pipa',
+}
+
 const DISTINCTIVE_GENRES = new Set([
   'Sports',
   'Mecha',
@@ -93,7 +167,14 @@ const DISTINCTIVE_GENRES = new Set([
 ])
 
 function shuffleArray(list) {
-  return [...list].sort(() => Math.random() - 0.5)
+  const copy = [...list]
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const temp = copy[i]
+    copy[i] = copy[j]
+    copy[j] = temp
+  }
+  return copy
 }
 
 function pickRandom(list) {
@@ -107,6 +188,105 @@ function getDecade(year) {
 
 function formatNumber(n) {
   return new Intl.NumberFormat('es-ES').format(n)
+}
+
+async function loadCharacterTraits() {
+  if (cachedTraits !== null) {
+    return cachedTraits
+  }
+
+  if (traitsLoadPromise) {
+    return traitsLoadPromise
+  }
+
+  const base = import.meta.env.BASE_URL || '/'
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`
+  const url = `${normalizedBase}data/character-traits.json`
+
+  traitsLoadPromise = fetch(url, {
+    headers: { Accept: 'application/json' },
+  })
+    .then(async (response) => {
+      if (!response.ok) {
+        return {}
+      }
+      const data = await response.json()
+      if (data && typeof data === 'object' && !Array.isArray(data)) {
+        cachedTraits = data
+        return cachedTraits
+      }
+      return {}
+    })
+    .catch(() => ({}))
+    .finally(() => {
+      traitsLoadPromise = null
+    })
+
+  return traitsLoadPromise
+}
+
+function buildTraitClues(traits) {
+  if (!traits || typeof traits !== 'object') return []
+
+  const clues = []
+
+  if (traits.hairColor && traits.hairColor !== 'unknown') {
+    const label = HAIR_COLOR_LABELS[traits.hairColor] || traits.hairColor
+    clues.push(`Color de pelo: ${label}`)
+  }
+
+  if (
+    traits.hairLength &&
+    traits.hairLength !== 'unknown' &&
+    traits.hairLength !== 'bald'
+  ) {
+    const label = HAIR_LENGTH_LABELS[traits.hairLength] || traits.hairLength
+    clues.push(`Largo de pelo: ${label}`)
+  }
+
+  if (traits.eyeColor && traits.eyeColor !== 'unknown') {
+    const label = EYE_COLOR_LABELS[traits.eyeColor] || traits.eyeColor
+    clues.push(`Color de ojos: ${label}`)
+  }
+
+  if (traits.heightCategory && traits.heightCategory !== 'unknown') {
+    const label = HEIGHT_LABELS[traits.heightCategory] || traits.heightCategory
+    clues.push(`Estatura: ${label}`)
+  }
+
+  if (traits.ageGroup && traits.ageGroup !== 'unknown') {
+    const label = AGE_GROUP_LABELS[traits.ageGroup] || traits.ageGroup
+    clues.push(`Grupo de edad: ${label}`)
+  }
+
+  if (traits.species && traits.species !== 'unknown') {
+    const label = SPECIES_LABELS[traits.species] || traits.species
+    clues.push(`Especie: ${label}`)
+  }
+
+  if (Array.isArray(traits.features) && traits.features.length > 0) {
+    for (const feat of traits.features) {
+      const label = FEATURE_LABELS[feat] || feat
+      clues.push(`Rasgo visual: ${label}`)
+    }
+  }
+
+  return clues
+}
+
+function pickBalancedBuilder(candidateBuilders, recentCategoryKeys = []) {
+  const byType = new Map()
+  for (const builder of candidateBuilders) {
+    if (!byType.has(builder.typeKey)) {
+      byType.set(builder.typeKey, [])
+    }
+    byType.get(builder.typeKey).push(builder)
+  }
+
+  const allTypes = Array.from(byType.keys())
+  const freshTypes = allTypes.filter((t) => !recentCategoryKeys.includes(t))
+  const chosenType = pickRandom(freshTypes.length > 0 ? freshTypes : allTypes)
+  return pickRandom(byType.get(chosenType))
 }
 
 // ======================================================
@@ -393,11 +573,9 @@ function buildAnimeRound(pool, recentCategoryKeys = []) {
     )
   }
 
-  const freshBuilders = candidateBuilders.filter(
-    (b) => !recentCategoryKeys.includes(b.typeKey)
-  )
-  const chosenBuilder = pickRandom(
-    freshBuilders.length > 0 ? freshBuilders : candidateBuilders
+  const chosenBuilder = pickBalancedBuilder(
+    candidateBuilders,
+    recentCategoryKeys
   )
   const built = chosenBuilder.build()
 
@@ -412,6 +590,7 @@ function buildAnimeRound(pool, recentCategoryKeys = []) {
       image: item.coverImage?.large || '',
       isImpostor: false,
       revealDetail: built.detailAccessor(item),
+      traits: null,
     })),
     {
       id: built.impostor.id,
@@ -424,6 +603,7 @@ function buildAnimeRound(pool, recentCategoryKeys = []) {
       image: built.impostor.coverImage?.large || '',
       isImpostor: true,
       revealDetail: built.detailAccessor(built.impostor),
+      traits: null,
     },
   ])
 
@@ -436,7 +616,7 @@ function buildAnimeRound(pool, recentCategoryKeys = []) {
 }
 
 // ======================================================
-// GENERADOR DE RONDAS: PERSONAJES (7 categorías)
+// GENERADOR DE RONDAS: PERSONAJES (Vínculos clásicos + Rasgos físicos)
 // ======================================================
 
 function buildCharacterRound(pool, recentCategoryKeys = []) {
@@ -718,17 +898,278 @@ function buildCharacterRound(pool, recentCategoryKeys = []) {
     })
   }
 
+  // 8. Rasgos físicos: Color de pelo
+  const byHairColor = new Map()
+  for (const char of pool) {
+    const val = char.traits?.hairColor
+    if (!val || val === 'unknown') continue
+    if (!byHairColor.has(val)) byHairColor.set(val, [])
+    byHairColor.get(val).push(char)
+  }
+  for (const [hairColor, items] of byHairColor.entries()) {
+    if (items.length < 3) continue
+    const impostors = pool.filter((c) => {
+      const val = c.traits?.hairColor
+      return val && val !== 'unknown' && val !== hairColor
+    })
+    if (impostors.length > 0) {
+      const label = HAIR_COLOR_LABELS[hairColor] || hairColor
+      candidateBuilders.push({
+        typeKey: 'CHAR_TRAIT_HAIR_COLOR',
+        hintLabel: 'Color de pelo',
+        build: () => {
+          const innocents = shuffleArray(items).slice(0, 3)
+          const impostor = pickRandom(impostors)
+          const impLabel =
+            HAIR_COLOR_LABELS[impostor.traits.hairColor] ||
+            impostor.traits.hairColor
+          return {
+            explanation: `Los otros 3 comparten el color de pelo ${label}, mientras que ${impostor.name} tiene color de pelo ${impLabel}.`,
+            detailAccessor: (c) =>
+              `Color de pelo: ${HAIR_COLOR_LABELS[c.traits?.hairColor] || '—'}`,
+            innocents,
+            impostor,
+          }
+        },
+      })
+    }
+  }
+
+  // 9. Rasgos físicos: Largo de pelo (ignorando 'unknown' y 'bald')
+  const byHairLength = new Map()
+  for (const char of pool) {
+    const val = char.traits?.hairLength
+    if (!val || val === 'unknown' || val === 'bald') continue
+    if (!byHairLength.has(val)) byHairLength.set(val, [])
+    byHairLength.get(val).push(char)
+  }
+  for (const [hairLength, items] of byHairLength.entries()) {
+    if (items.length < 3) continue
+    const impostors = pool.filter((c) => {
+      const val = c.traits?.hairLength
+      return val && val !== 'unknown' && val !== hairLength
+    })
+    if (impostors.length > 0) {
+      const label = HAIR_LENGTH_LABELS[hairLength] || hairLength
+      candidateBuilders.push({
+        typeKey: 'CHAR_TRAIT_HAIR_LENGTH',
+        hintLabel: 'Largo de pelo',
+        build: () => {
+          const innocents = shuffleArray(items).slice(0, 3)
+          const impostor = pickRandom(impostors)
+          const impLabel =
+            HAIR_LENGTH_LABELS[impostor.traits.hairLength] ||
+            impostor.traits.hairLength
+          return {
+            explanation: `Los otros 3 tienen el largo de pelo ${label}, mientras que ${impostor.name} tiene largo de pelo ${impLabel}.`,
+            detailAccessor: (c) =>
+              `Largo de pelo: ${HAIR_LENGTH_LABELS[c.traits?.hairLength] || '—'}`,
+            innocents,
+            impostor,
+          }
+        },
+      })
+    }
+  }
+
+  // 10. Rasgos físicos: Color de ojos
+  const byEyeColor = new Map()
+  for (const char of pool) {
+    const val = char.traits?.eyeColor
+    if (!val || val === 'unknown') continue
+    if (!byEyeColor.has(val)) byEyeColor.set(val, [])
+    byEyeColor.get(val).push(char)
+  }
+  for (const [eyeColor, items] of byEyeColor.entries()) {
+    if (items.length < 3) continue
+    const impostors = pool.filter((c) => {
+      const val = c.traits?.eyeColor
+      return val && val !== 'unknown' && val !== eyeColor
+    })
+    if (impostors.length > 0) {
+      const label = EYE_COLOR_LABELS[eyeColor] || eyeColor
+      candidateBuilders.push({
+        typeKey: 'CHAR_TRAIT_EYE_COLOR',
+        hintLabel: 'Color de ojos',
+        build: () => {
+          const innocents = shuffleArray(items).slice(0, 3)
+          const impostor = pickRandom(impostors)
+          const impLabel =
+            EYE_COLOR_LABELS[impostor.traits.eyeColor] ||
+            impostor.traits.eyeColor
+          return {
+            explanation: `Los otros 3 tienen ojos ${label}, mientras que ${impostor.name} tiene ojos ${impLabel}.`,
+            detailAccessor: (c) =>
+              `Color de ojos: ${EYE_COLOR_LABELS[c.traits?.eyeColor] || '—'}`,
+            innocents,
+            impostor,
+          }
+        },
+      })
+    }
+  }
+
+  // 11. Rasgos físicos: Estatura
+  const byHeight = new Map()
+  for (const char of pool) {
+    const val = char.traits?.heightCategory
+    if (!val || val === 'unknown') continue
+    if (!byHeight.has(val)) byHeight.set(val, [])
+    byHeight.get(val).push(char)
+  }
+  for (const [heightCat, items] of byHeight.entries()) {
+    if (items.length < 3) continue
+    const impostors = pool.filter((c) => {
+      const val = c.traits?.heightCategory
+      return val && val !== 'unknown' && val !== heightCat
+    })
+    if (impostors.length > 0) {
+      const label = HEIGHT_LABELS[heightCat] || heightCat
+      candidateBuilders.push({
+        typeKey: 'CHAR_TRAIT_HEIGHT',
+        hintLabel: 'Estatura del personaje',
+        build: () => {
+          const innocents = shuffleArray(items).slice(0, 3)
+          const impostor = pickRandom(impostors)
+          const impLabel =
+            HEIGHT_LABELS[impostor.traits.heightCategory] ||
+            impostor.traits.heightCategory
+          return {
+            explanation: `Los otros 3 tienen estatura ${label}, mientras que ${impostor.name} tiene estatura ${impLabel}.`,
+            detailAccessor: (c) =>
+              `Estatura: ${HEIGHT_LABELS[c.traits?.heightCategory] || '—'}`,
+            innocents,
+            impostor,
+          }
+        },
+      })
+    }
+  }
+
+  // 12. Rasgos físicos: Grupo de edad
+  const byAgeGroup = new Map()
+  for (const char of pool) {
+    const val = char.traits?.ageGroup
+    if (!val || val === 'unknown') continue
+    if (!byAgeGroup.has(val)) byAgeGroup.set(val, [])
+    byAgeGroup.get(val).push(char)
+  }
+  for (const [ageGroup, items] of byAgeGroup.entries()) {
+    if (items.length < 3) continue
+    const impostors = pool.filter((c) => {
+      const val = c.traits?.ageGroup
+      return val && val !== 'unknown' && val !== ageGroup
+    })
+    if (impostors.length > 0) {
+      const label = AGE_GROUP_LABELS[ageGroup] || ageGroup
+      candidateBuilders.push({
+        typeKey: 'CHAR_TRAIT_AGE_GROUP',
+        hintLabel: 'Grupo de edad',
+        build: () => {
+          const innocents = shuffleArray(items).slice(0, 3)
+          const impostor = pickRandom(impostors)
+          const impLabel =
+            AGE_GROUP_LABELS[impostor.traits.ageGroup] ||
+            impostor.traits.ageGroup
+          return {
+            explanation: `Los otros 3 pertenecen al grupo de edad ${label}, mientras que ${impostor.name} es ${impLabel}.`,
+            detailAccessor: (c) =>
+              `Grupo de edad: ${AGE_GROUP_LABELS[c.traits?.ageGroup] || '—'}`,
+            innocents,
+            impostor,
+          }
+        },
+      })
+    }
+  }
+
+  // 13. Rasgos físicos: Especie (Humano vs No humano)
+  const bySpecies = new Map()
+  for (const char of pool) {
+    const val = char.traits?.species
+    if (!val || val === 'unknown') continue
+    if (!bySpecies.has(val)) bySpecies.set(val, [])
+    bySpecies.get(val).push(char)
+  }
+  for (const [species, items] of bySpecies.entries()) {
+    if (items.length < 3) continue
+    const impostors = pool.filter((c) => {
+      const val = c.traits?.species
+      return val && val !== 'unknown' && val !== species
+    })
+    if (impostors.length > 0) {
+      const label = SPECIES_LABELS[species] || species
+      candidateBuilders.push({
+        typeKey: 'CHAR_TRAIT_SPECIES',
+        hintLabel: 'Especie (Humano / No humano)',
+        build: () => {
+          const innocents = shuffleArray(items).slice(0, 3)
+          const impostor = pickRandom(impostors)
+          const impLabel =
+            SPECIES_LABELS[impostor.traits.species] || impostor.traits.species
+          return {
+            explanation: `Los otros 3 son de especie: ${label}, mientras que ${impostor.name} es ${impLabel}.`,
+            detailAccessor: (c) =>
+              `Especie: ${SPECIES_LABELS[c.traits?.species] || '—'}`,
+            innocents,
+            impostor,
+          }
+        },
+      })
+    }
+  }
+
+  // 14. Rasgos físicos: Rasgos visuales / accesorios (features)
+  const byFeature = new Map()
+  for (const char of pool) {
+    const features = char.traits?.features
+    if (!Array.isArray(features) || features.length === 0) continue
+    for (const feat of features) {
+      if (!byFeature.has(feat)) byFeature.set(feat, [])
+      byFeature.get(feat).push(char)
+    }
+  }
+  for (const [feat, items] of byFeature.entries()) {
+    if (items.length < 3) continue
+    const impostors = pool.filter(
+      (c) =>
+        c.traits &&
+        Array.isArray(c.traits.features) &&
+        !c.traits.features.includes(feat)
+    )
+    if (impostors.length > 0) {
+      const label = FEATURE_LABELS[feat] || feat
+      candidateBuilders.push({
+        typeKey: 'CHAR_TRAIT_FEATURE',
+        hintLabel: 'Rasgo visual o accesorio',
+        build: () => {
+          const innocents = shuffleArray(items).slice(0, 3)
+          const impostor = pickRandom(impostors)
+          return {
+            explanation: `Los otros 3 comparten el rasgo visual "${label}", mientras que ${impostor.name} no lo tiene.`,
+            detailAccessor: (c) => {
+              if (c.traits?.features?.includes(feat)) {
+                return `Rasgo visual: ${label}`
+              }
+              return `Sin ${label.toLowerCase()}`
+            },
+            innocents,
+            impostor,
+          }
+        },
+      })
+    }
+  }
+
   if (candidateBuilders.length === 0) {
     throw new Error(
       'No se pudieron encontrar suficientes vínculos entre los personajes de esta lista.'
     )
   }
 
-  const freshBuilders = candidateBuilders.filter(
-    (b) => !recentCategoryKeys.includes(b.typeKey)
-  )
-  const chosenBuilder = pickRandom(
-    freshBuilders.length > 0 ? freshBuilders : candidateBuilders
+  const chosenBuilder = pickBalancedBuilder(
+    candidateBuilders,
+    recentCategoryKeys
   )
   const built = chosenBuilder.build()
 
@@ -740,6 +1181,7 @@ function buildCharacterRound(pool, recentCategoryKeys = []) {
       image: item.image,
       isImpostor: false,
       revealDetail: built.detailAccessor(item),
+      traits: item.traits || null,
     })),
     {
       id: built.impostor.id,
@@ -748,6 +1190,7 @@ function buildCharacterRound(pool, recentCategoryKeys = []) {
       image: built.impostor.image,
       isImpostor: true,
       revealDetail: built.detailAccessor(built.impostor),
+      traits: built.impostor.traits || null,
     },
   ])
 
@@ -765,7 +1208,7 @@ function generateRound(pool, mode, recentCategoryKeys = []) {
     : buildAnimeRound(pool, recentCategoryKeys)
 }
 
-function loadImpostorPool(
+async function loadImpostorPool(
   source,
   mode,
   globalPages,
@@ -775,19 +1218,35 @@ function loadImpostorPool(
   includePlanning
 ) {
   if (mode === 'characters') {
+    let charsPromise
     if (source === 'multi' && player1 && player2) {
-      return fetchImpostorCharactersMultiplayer(
+      charsPromise = fetchImpostorCharactersMultiplayer(
         player1.name,
         player2.name,
         combineMode,
         includePlanning
       )
+    } else {
+      const singlePlayer = player1 || player2
+      if (source === 'user' && singlePlayer) {
+        charsPromise = fetchImpostorCharactersUser(
+          singlePlayer.name,
+          includePlanning
+        )
+      } else {
+        charsPromise = fetchImpostorCharactersGlobal(globalPages)
+      }
     }
-    const singlePlayer = player1 || player2
-    if (source === 'user' && singlePlayer) {
-      return fetchImpostorCharactersUser(singlePlayer.name, includePlanning)
-    }
-    return fetchImpostorCharactersGlobal(globalPages)
+
+    const [chars, traitsMap] = await Promise.all([
+      charsPromise,
+      loadCharacterTraits(),
+    ])
+
+    return chars.map((char) => ({
+      ...char,
+      traits: traitsMap[String(char.id)] || null,
+    }))
   }
 
   if (source === 'multi' && player1 && player2) {
@@ -1030,9 +1489,9 @@ function TheImpostor({
   function handleNextRound() {
     if (!pool.length) return
     try {
-      const nextRound = generateRound(pool, mode, recentCategories.slice(-3))
+      const nextRound = generateRound(pool, mode, recentCategories.slice(-4))
       setRound(nextRound)
-      setRecentCategories((prev) => [...prev.slice(-4), nextRound.typeKey])
+      setRecentCategories((prev) => [...prev.slice(-5), nextRound.typeKey])
       setHintRevealed(false)
       setSelectedCardId(null)
 
@@ -1047,6 +1506,11 @@ function TheImpostor({
   const hasAnswered = selectedCardId !== null
   const pickedCard = round?.cards.find((c) => c.id === selectedCardId)
   const wasCorrect = Boolean(pickedCard?.isImpostor)
+  const impostorCard = round?.cards.find((c) => c.isImpostor)
+  const impostorTraitClues =
+    hasAnswered && mode === 'characters'
+      ? buildTraitClues(impostorCard?.traits)
+      : []
 
   return (
     <div className="space-y-6">
@@ -1151,7 +1615,7 @@ function TheImpostor({
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            🧑‍🎤 Personajes (7 vínculos)
+            🧑‍🎤 Personajes (14 vínculos)
           </button>
         </div>
       </div>
@@ -1340,6 +1804,24 @@ function TheImpostor({
                 Categoría de la ronda:{' '}
                 <strong className="text-amber-300">{round.hintLabel}</strong>
               </p>
+
+              {impostorTraitClues.length > 0 && (
+                <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                  <p className="text-[11px] font-semibold text-slate-400">
+                    Ficha física de {impostorCard?.name}:
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-1.5">
+                    {impostorTraitClues.map((clue) => (
+                      <span
+                        key={clue}
+                        className="px-2 py-0.5 rounded-md bg-slate-900/90 border border-slate-700 text-[11px] text-slate-200"
+                      >
+                        {clue}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <button
                 onClick={handleNextRound}

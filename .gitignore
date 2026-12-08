@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Archivo temporal de progreso de citas
+public/data/.quotes-progress.json
+
+# Archivos temporales de generación de rasgos (AniWho)
+scripts/batches/
+scripts/responses/

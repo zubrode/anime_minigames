@@ -10,7 +10,7 @@ import {
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co'
 const CUSTOM_QUESTIONS_KEY = 'aniwho_custom_questions'
-const CHAR_META_CACHE_PREFIX = 'aniwho_char_meta_v1_'
+const CHAR_META_CACHE_PREFIX = 'aniwho_char_meta_v2_'
 const ANIME_META_CACHE_PREFIX = 'aniwho_anime_meta_v1_'
 const ALL_TAGS_CACHE_KEY = 'aniwho_all_tags_v1'
 const ALL_TAGS_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -23,6 +23,8 @@ const BOARD_SIZE = 16
 const charMetaMemoryCache = new Map()
 const animeMetaMemoryCache = new Map()
 let allTagsMemoryCache = null
+let cachedTraits = null
+let traitsLoadPromise = null
 
 const FALLBACK_TAGS = [
   'Action',
@@ -90,6 +92,101 @@ const SEASON_LABELS = {
   FALL: 'Otoño',
 }
 
+const HAIR_COLOR_OPTIONS = [
+  { value: 'black', label: 'Negro' },
+  { value: 'brown', label: 'Castaño' },
+  { value: 'blonde', label: 'Rubio' },
+  { value: 'white_silver', label: 'Blanco o Plateado' },
+  { value: 'red', label: 'Rojo' },
+  { value: 'pink', label: 'Rosa' },
+  { value: 'blue', label: 'Azul' },
+  { value: 'green', label: 'Verde' },
+  { value: 'purple', label: 'Morado' },
+  { value: 'orange', label: 'Naranja' },
+  { value: 'multicolor', label: 'Multicolor' },
+  { value: 'bald', label: 'Calvo' },
+]
+
+const HAIR_LENGTH_OPTIONS = [
+  { value: 'short', label: 'Corto' },
+  { value: 'medium', label: 'Media melena' },
+  { value: 'long', label: 'Largo' },
+  { value: 'bald', label: 'Calvo' },
+]
+
+const EYE_COLOR_OPTIONS = [
+  { value: 'black', label: 'Negros' },
+  { value: 'brown', label: 'Marrones' },
+  { value: 'blue', label: 'Azules' },
+  { value: 'green', label: 'Verdes' },
+  { value: 'red', label: 'Rojos' },
+  { value: 'yellow_gold', label: 'Amarillos o Dorados' },
+  { value: 'purple', label: 'Morados' },
+  { value: 'grey', label: 'Grises' },
+  { value: 'pink', label: 'Rosas' },
+  { value: 'heterochromia', label: 'Heterocromía' },
+  { value: 'closed_hidden', label: 'Cerrados u Ocultos' },
+]
+
+const HEIGHT_CATEGORY_OPTIONS = [
+  { value: 'short', label: 'Baja (< 1,65 m)' },
+  { value: 'average', label: 'Media (1,65 - 1,94 m)' },
+  { value: 'tall', label: 'Muy alta (≥ 1,95 m)' },
+]
+
+const AGE_GROUP_OPTIONS = [
+  { value: 'child', label: 'Niño/a (< 13)' },
+  { value: 'teen', label: 'Adolescente (13-17)' },
+  { value: 'young_adult', label: 'Adulto joven (18-29)' },
+  { value: 'adult', label: 'Adulto (30-59)' },
+  { value: 'elderly_or_immortal', label: 'Anciano o Inmortal (60+)' },
+]
+
+const SPECIES_OPTIONS = [
+  { value: 'human', label: 'Humano' },
+  { value: 'non_human', label: 'No humano (demonio, elfo, espíritu, etc.)' },
+]
+
+const FEATURE_OPTIONS = [
+  { value: 'glasses', label: 'Gafas' },
+  { value: 'scar', label: 'Cicatriz visible' },
+  { value: 'hat_headwear', label: 'Sombrero o tocado' },
+  { value: 'mask_eyepatch', label: 'Máscara o parche' },
+  { value: 'facial_hair', label: 'Vello facial' },
+  { value: 'sword_weapon', label: 'Espada o arma' },
+  { value: 'armor', label: 'Armadura' },
+  { value: 'school_uniform', label: 'Uniforme escolar' },
+  { value: 'suit_tie', label: 'Traje o corbata' },
+  { value: 'wings', label: 'Alas' },
+  { value: 'horns_ears', label: 'Cuernos u orejas especiales' },
+  { value: 'tattoo_markings', label: 'Tatuajes o marcas' },
+  { value: 'cigarette_pipe', label: 'Cigarrillo o pipa' },
+]
+
+function optionsToMap(options) {
+  const map = {}
+  for (const opt of options) {
+    map[opt.value] = opt.label
+  }
+  return map
+}
+
+const HAIR_COLOR_LABELS = optionsToMap(HAIR_COLOR_OPTIONS)
+const HAIR_LENGTH_LABELS = optionsToMap(HAIR_LENGTH_OPTIONS)
+const EYE_COLOR_LABELS = optionsToMap(EYE_COLOR_OPTIONS)
+const HEIGHT_LABELS = optionsToMap(HEIGHT_CATEGORY_OPTIONS)
+const AGE_GROUP_LABELS = optionsToMap(AGE_GROUP_OPTIONS)
+const SPECIES_LABELS = optionsToMap(SPECIES_OPTIONS)
+const FEATURE_LABELS = optionsToMap(FEATURE_OPTIONS)
+
+const INITIAL_RANGE_BOUNDS = {
+  'A-E': ['A', 'E'],
+  'F-J': ['F', 'J'],
+  'K-O': ['K', 'O'],
+  'P-T': ['P', 'T'],
+  'U-Z': ['U', 'Z'],
+}
+
 const DIFFICULTIES = [
   {
     id: 'top250',
@@ -129,6 +226,41 @@ function getStartingLetter(name = '') {
   return clean && /^[A-Z]/.test(clean[0]) ? clean[0] : ''
 }
 
+async function loadCharacterTraits() {
+  if (cachedTraits !== null) {
+    return cachedTraits
+  }
+
+  if (traitsLoadPromise) {
+    return traitsLoadPromise
+  }
+
+  const base = import.meta.env.BASE_URL || '/'
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`
+  const url = `${normalizedBase}data/character-traits.json`
+
+  traitsLoadPromise = fetch(url, {
+    headers: { Accept: 'application/json' },
+  })
+    .then(async (response) => {
+      if (!response.ok) {
+        return {}
+      }
+      const data = await response.json()
+      if (data && typeof data === 'object' && !Array.isArray(data)) {
+        cachedTraits = data
+        return cachedTraits
+      }
+      return {}
+    })
+    .catch(() => ({}))
+    .finally(() => {
+      traitsLoadPromise = null
+    })
+
+  return traitsLoadPromise
+}
+
 function buildAnimeTemplates(allTags, availableYears) {
   const tagOptions = allTags.map((tag) => ({ value: tag, label: tag }))
   const yearOptions = availableYears.map((y) => ({
@@ -139,6 +271,7 @@ function buildAnimeTemplates(allTags, availableYears) {
   return [
     {
       id: 'anime_genre',
+      group: '🎬 Datos del Anime',
       label: 'Género del anime',
       prefix: '¿Su género es',
       suffix: '?',
@@ -157,21 +290,24 @@ function buildAnimeTemplates(allTags, availableYears) {
         { value: 'Sports', label: 'Sports' },
         { value: 'Thriller', label: 'Thriller' },
       ],
-      evaluate: (item, value) => (item.genres || []).includes(value),
+      evaluate: (item, value) =>
+        item.genres?.length ? item.genres.includes(value) : null,
     },
     {
       id: 'anime_tag',
+      group: '🎬 Datos del Anime',
       label: `Tag del anime (${tagOptions.length})`,
       prefix: '¿Tiene el tag',
       suffix: '?',
       options: tagOptions,
       evaluate: (item, value) =>
-        (item.tags || []).some(
-          (tag) => tag.toLowerCase() === value.toLowerCase()
-        ),
+        item.tags?.length
+          ? item.tags.some((tag) => tag.toLowerCase() === value.toLowerCase())
+          : null,
     },
     {
       id: 'anime_season',
+      group: '🎬 Datos del Anime',
       label: 'Temporada (Season)',
       prefix: '¿Su temporada de emisión es',
       suffix: '?',
@@ -181,18 +317,22 @@ function buildAnimeTemplates(allTags, availableYears) {
         { value: 'SUMMER', label: 'Verano' },
         { value: 'FALL', label: 'Otoño' },
       ],
-      evaluate: (item, value) => item.season === value,
+      evaluate: (item, value) =>
+        item.season ? item.season === value : null,
     },
     {
       id: 'anime_year_exact',
+      group: '🎬 Datos del Anime',
       label: 'Año exacto de estreno',
       prefix: '¿Su año de estreno es',
       suffix: '?',
       options: yearOptions,
-      evaluate: (item, value) => Number(item.year) === Number(value),
+      evaluate: (item, value) =>
+        item.year ? Number(item.year) === Number(value) : null,
     },
     {
       id: 'anime_year_decade',
+      group: '🎬 Datos del Anime',
       label: 'Década (antes / después)',
       prefix: '¿Se estrenó',
       suffix: '?',
@@ -208,7 +348,7 @@ function buildAnimeTemplates(allTags, availableYears) {
         { value: '2020', label: '2020' },
       ],
       evaluate: (item, value, operator) => {
-        if (!item.year) return false
+        if (!item.year) return null
         return operator === 'after'
           ? item.year > Number(value)
           : item.year < Number(value)
@@ -216,14 +356,19 @@ function buildAnimeTemplates(allTags, availableYears) {
     },
     {
       id: 'anime_starts_with',
+      group: '🎬 Datos del Anime',
       label: 'Letra inicial (A-Z)',
       prefix: '¿Empieza por la letra',
       suffix: '?',
       options: ALPHABET_OPTIONS,
-      evaluate: (item, value) => getStartingLetter(item.name) === value,
+      evaluate: (item, value) => {
+        const letter = getStartingLetter(item.name)
+        return letter ? letter === value : null
+      },
     },
     {
       id: 'anime_episodes',
+      group: '🎬 Datos del Anime',
       label: 'Episodios (más / menos)',
       prefix: '¿Tiene',
       suffix: 'episodios?',
@@ -238,7 +383,7 @@ function buildAnimeTemplates(allTags, availableYears) {
         { value: '100', label: '100' },
       ],
       evaluate: (item, value, operator) => {
-        if (!item.episodes) return false
+        if (!item.episodes) return null
         return operator === 'lt'
           ? Number(item.episodes) < Number(value)
           : Number(item.episodes) > Number(value)
@@ -246,6 +391,7 @@ function buildAnimeTemplates(allTags, availableYears) {
     },
     {
       id: 'anime_relations',
+      group: '🎬 Datos del Anime',
       label: 'Precuela / Secuela',
       prefix: '¿Tiene',
       suffix: '?',
@@ -255,6 +401,7 @@ function buildAnimeTemplates(allTags, availableYears) {
         { value: 'either', label: 'precuela o secuela' },
       ],
       evaluate: (item, value) => {
+        if (!item.relationsLoaded) return null
         if (value === 'prequel') return Boolean(item.hasPrequel)
         if (value === 'sequel') return Boolean(item.hasSequel)
         return Boolean(item.hasPrequel || item.hasSequel)
@@ -262,6 +409,7 @@ function buildAnimeTemplates(allTags, availableYears) {
     },
     {
       id: 'anime_score',
+      group: '🎬 Datos del Anime',
       label: 'Nota media en AniList',
       prefix: '¿Su nota media es',
       suffix: 'en AniList?',
@@ -275,7 +423,9 @@ function buildAnimeTemplates(allTags, availableYears) {
         { value: '90', label: '90' },
       ],
       evaluate: (item, value, operator) => {
-        if (!item.averageScore) return false
+        if (item.averageScore === null || item.averageScore === undefined) {
+          return null
+        }
         return operator === 'lt'
           ? Number(item.averageScore) < Number(value)
           : Number(item.averageScore) > Number(value)
@@ -283,6 +433,7 @@ function buildAnimeTemplates(allTags, availableYears) {
     },
     {
       id: 'anime_format',
+      group: '🎬 Datos del Anime',
       label: 'Formato de emisión',
       prefix: '¿Su formato es',
       suffix: '?',
@@ -292,10 +443,11 @@ function buildAnimeTemplates(allTags, availableYears) {
         { value: 'OVA', label: 'OVA' },
         { value: 'ONA', label: 'ONA' },
       ],
-      evaluate: (item, value) => item.format === value,
+      evaluate: (item, value) => (item.format ? item.format === value : null),
     },
     {
       id: 'anime_source',
+      group: '🎬 Datos del Anime',
       label: 'Material original',
       prefix: '¿Su fuente es',
       suffix: '?',
@@ -306,10 +458,11 @@ function buildAnimeTemplates(allTags, availableYears) {
         { value: 'VISUAL_NOVEL', label: 'VISUAL_NOVEL' },
         { value: 'VIDEO_GAME', label: 'VIDEO_GAME' },
       ],
-      evaluate: (item, value) => item.source === value,
+      evaluate: (item, value) => (item.source ? item.source === value : null),
     },
     {
       id: 'anime_studio',
+      group: '🎬 Datos del Anime',
       label: 'Estudio de animación',
       prefix: '¿Su estudio es',
       suffix: '?',
@@ -328,20 +481,147 @@ function buildAnimeTemplates(allTags, availableYears) {
         { value: 'Shaft', label: 'Shaft' },
       ],
       evaluate: (item, value) =>
-        Boolean(
-          item.studio &&
-            item.studio.toLowerCase().includes(value.toLowerCase())
-        ),
+        item.studio
+          ? item.studio.toLowerCase().includes(value.toLowerCase())
+          : null,
     },
   ]
 }
 
-function buildCharacterTemplates(allTags) {
+function buildCharacterTemplates(allTags, includePhysicalTraits) {
   const tagOptions = allTags.map((tag) => ({ value: tag, label: tag }))
 
-  return [
+  const physicalTemplates = includePhysicalTraits
+    ? [
+        {
+          id: 'trait_hair_color',
+          group: '🎨 Rasgos Físicos y Apariencia',
+          label: 'Color de pelo',
+          prefix: '¿Su color de pelo es',
+          suffix: '?',
+          options: HAIR_COLOR_OPTIONS,
+          evaluate: (target, val) => {
+            if (
+              !target.traits ||
+              !target.traits.hairColor ||
+              target.traits.hairColor === 'unknown'
+            ) {
+              return null
+            }
+            return target.traits.hairColor === val
+          },
+        },
+        {
+          id: 'trait_hair_length',
+          group: '🎨 Rasgos Físicos y Apariencia',
+          label: 'Largo del pelo',
+          prefix: '¿Su pelo es',
+          suffix: '?',
+          options: HAIR_LENGTH_OPTIONS,
+          evaluate: (target, val) => {
+            if (
+              !target.traits ||
+              !target.traits.hairLength ||
+              target.traits.hairLength === 'unknown'
+            ) {
+              return null
+            }
+            return target.traits.hairLength === val
+          },
+        },
+        {
+          id: 'trait_eye_color',
+          group: '🎨 Rasgos Físicos y Apariencia',
+          label: 'Color de ojos',
+          prefix: '¿Su color de ojos es',
+          suffix: '?',
+          options: EYE_COLOR_OPTIONS,
+          evaluate: (target, val) => {
+            if (
+              !target.traits ||
+              !target.traits.eyeColor ||
+              target.traits.eyeColor === 'unknown'
+            ) {
+              return null
+            }
+            return target.traits.eyeColor === val
+          },
+        },
+        {
+          id: 'trait_height',
+          group: '🎨 Rasgos Físicos y Apariencia',
+          label: 'Estatura',
+          prefix: '¿Su estatura es',
+          suffix: '?',
+          options: HEIGHT_CATEGORY_OPTIONS,
+          evaluate: (target, val) => {
+            if (
+              !target.traits ||
+              !target.traits.heightCategory ||
+              target.traits.heightCategory === 'unknown'
+            ) {
+              return null
+            }
+            return target.traits.heightCategory === val
+          },
+        },
+        {
+          id: 'trait_age_group',
+          group: '🎨 Rasgos Físicos y Apariencia',
+          label: 'Grupo de edad',
+          prefix: '¿Su grupo de edad es',
+          suffix: '?',
+          options: AGE_GROUP_OPTIONS,
+          evaluate: (target, val) => {
+            if (
+              !target.traits ||
+              !target.traits.ageGroup ||
+              target.traits.ageGroup === 'unknown'
+            ) {
+              return null
+            }
+            return target.traits.ageGroup === val
+          },
+        },
+        {
+          id: 'trait_species',
+          group: '🎨 Rasgos Físicos y Apariencia',
+          label: 'Especie (Humano / No humano)',
+          prefix: '¿Es',
+          suffix: '?',
+          options: SPECIES_OPTIONS,
+          evaluate: (target, val) => {
+            if (
+              !target.traits ||
+              !target.traits.species ||
+              target.traits.species === 'unknown'
+            ) {
+              return null
+            }
+            return target.traits.species === val
+          },
+        },
+        {
+          id: 'trait_features',
+          group: '🎨 Rasgos Físicos y Apariencia',
+          label: 'Accesorios y rasgos distintivos',
+          prefix: '¿Tiene o lleva',
+          suffix: '?',
+          options: FEATURE_OPTIONS,
+          evaluate: (target, val) => {
+            if (!target.traits || !Array.isArray(target.traits.features)) {
+              return null
+            }
+            return target.traits.features.includes(val)
+          },
+        },
+      ]
+    : []
+
+  const characterDataTemplates = [
     {
       id: 'char_gender',
+      group: '👤 Datos del Personaje',
       label: 'Género del personaje',
       prefix: '¿Su género es',
       suffix: '?',
@@ -349,11 +629,16 @@ function buildCharacterTemplates(allTags) {
         { value: 'Male', label: 'Hombre (Male)' },
         { value: 'Female', label: 'Mujer (Female)' },
       ],
-      evaluate: (item, value) =>
-        (item.gender || '').toLowerCase() === value.toLowerCase(),
+      evaluate: (target, val) => {
+        if (!target.gender || target.gender.toLowerCase() === 'unknown') {
+          return null
+        }
+        return target.gender.toLowerCase() === val.toLowerCase()
+      },
     },
     {
       id: 'char_role',
+      group: '👤 Datos del Personaje',
       label: 'Rol en el anime',
       prefix: '¿Su rol es',
       suffix: '?',
@@ -361,12 +646,16 @@ function buildCharacterTemplates(allTags) {
         { value: 'MAIN', label: 'Protagonista (MAIN)' },
         { value: 'SUPPORTING', label: 'Secundario (SUPPORTING)' },
       ],
-      evaluate: (item, value) =>
-        (item.effectiveRole || item.strictRole) === value,
+      evaluate: (target, val) => {
+        const role = target.effectiveRole || target.strictRole
+        if (!role) return null
+        return role === val
+      },
     },
     {
       id: 'char_favourites',
-      label: 'Favoritos (más / menos)',
+      group: '👤 Datos del Personaje',
+      label: 'Favoritos en AniList',
       prefix: '¿Tiene',
       suffix: 'favoritos en AniList?',
       operators: [
@@ -379,44 +668,52 @@ function buildCharacterTemplates(allTags) {
         { value: '15000', label: '15,000' },
         { value: '30000', label: '30,000' },
       ],
-      evaluate: (item, value, operator) => {
-        const favs = Number(item.favourites || 0)
-        return operator === 'lt' ? favs < Number(value) : favs > Number(value)
+      evaluate: (target, val, operator) => {
+        if (target.favourites === null || target.favourites === undefined) {
+          return null
+        }
+        const favs = Number(target.favourites)
+        return operator === 'lt' ? favs < Number(val) : favs > Number(val)
       },
     },
     {
-      id: 'char_anime_decade',
-      label: 'Década de debut (antes / después)',
-      prefix: '¿Su anime debutó',
+      id: 'char_initial_range',
+      group: '👤 Datos del Personaje',
+      label: 'Inicial del nombre (por rango)',
+      prefix: '¿Su nombre empieza por',
       suffix: '?',
-      operators: [
-        { value: 'before', label: 'antes de' },
-        { value: 'after', label: 'después de' },
-      ],
       options: [
-        { value: '1980', label: '1980' },
-        { value: '1990', label: '1990' },
-        { value: '2000', label: '2000' },
-        { value: '2010', label: '2010' },
-        { value: '2020', label: '2020' },
+        { value: 'A-E', label: 'A – E' },
+        { value: 'F-J', label: 'F – J' },
+        { value: 'K-O', label: 'K – O' },
+        { value: 'P-T', label: 'P – T' },
+        { value: 'U-Z', label: 'U – Z' },
       ],
-      evaluate: (item, value, operator) => {
-        if (!item.debutYear) return false
-        return operator === 'after'
-          ? item.debutYear > Number(value)
-          : item.debutYear < Number(value)
+      evaluate: (target, val) => {
+        const letter = getStartingLetter(target.name)
+        const bounds = INITIAL_RANGE_BOUNDS[val]
+        if (!letter || !bounds) return null
+        return letter >= bounds[0] && letter <= bounds[1]
       },
     },
     {
-      id: 'char_starts_with',
-      label: 'Letra inicial (A-Z)',
-      prefix: '¿Empieza por la letra',
-      suffix: '?',
-      options: ALPHABET_OPTIONS,
-      evaluate: (item, value) => getStartingLetter(item.name) === value,
+      id: 'char_compound_name',
+      group: '👤 Datos del Personaje',
+      label: 'Nombre compuesto (nombre y apellido)',
+      prefix: '¿Tiene nombre y apellido (más de 1 palabra)?',
+      suffix: '',
+      options: [],
+      evaluate: (target) => {
+        if (!target.name) return null
+        return target.name.trim().split(/\s+/).length > 1
+      },
     },
+  ]
+
+  const animeTemplates = [
     {
       id: 'char_anime_genre',
+      group: '🎬 Sobre su Anime',
       label: 'Género de su anime',
       prefix: '¿Su anime es de género',
       suffix: '?',
@@ -430,22 +727,79 @@ function buildCharacterTemplates(allTags) {
         { value: 'Psychological', label: 'Psychological' },
         { value: 'Slice of Life', label: 'Slice of Life' },
       ],
-      evaluate: (item, value) =>
-        (item.primaryGenres || []).includes(value) ||
-        (item.allGenres || []).includes(value),
+      evaluate: (target, val) => {
+        const genres = Array.from(
+          new Set([
+            ...(target.primaryGenres || []),
+            ...(target.allGenres || []),
+          ])
+        )
+        if (genres.length === 0) return null
+        return genres.includes(val)
+      },
+    },
+    {
+      id: 'char_anime_decade',
+      group: '🎬 Sobre su Anime',
+      label: 'Año de debut (antes / después)',
+      prefix: '¿Su anime debutó',
+      suffix: '?',
+      operators: [
+        { value: 'before', label: 'antes de' },
+        { value: 'after', label: 'después de' },
+      ],
+      options: [
+        { value: '1980', label: '1980' },
+        { value: '1990', label: '1990' },
+        { value: '2000', label: '2000' },
+        { value: '2010', label: '2010' },
+        { value: '2020', label: '2020' },
+      ],
+      evaluate: (target, val, operator) => {
+        if (!target.debutYear) return null
+        return operator === 'after'
+          ? target.debutYear > Number(val)
+          : target.debutYear < Number(val)
+      },
+    },
+    {
+      id: 'char_anime_score',
+      group: '🎬 Sobre su Anime',
+      label: 'Nota media de su anime',
+      prefix: '¿Su anime tiene una nota media superior a',
+      suffix: '?',
+      options: [
+        { value: '75', label: '75%' },
+        { value: '80', label: '80%' },
+        { value: '85', label: '85%' },
+      ],
+      evaluate: (target, val) => {
+        if (
+          target.animeAverageScore === null ||
+          target.animeAverageScore === undefined
+        ) {
+          return null
+        }
+        return Number(target.animeAverageScore) > Number(val)
+      },
     },
     {
       id: 'char_anime_tag',
+      group: '🎬 Sobre su Anime',
       label: `Tag de su anime (${tagOptions.length})`,
       prefix: '¿Su anime tiene el tag',
       suffix: '?',
       options: tagOptions,
-      evaluate: (item, value) =>
-        (item.allTags || []).some(
-          (tag) => tag.toLowerCase() === value.toLowerCase()
-        ),
+      evaluate: (target, val) => {
+        if (!target.allTags || target.allTags.length === 0) return null
+        return target.allTags.some(
+          (tag) => tag.toLowerCase() === val.toLowerCase()
+        )
+      },
     },
   ]
+
+  return [...physicalTemplates, ...characterDataTemplates, ...animeTemplates]
 }
 
 function shuffleArray(list) {
@@ -600,6 +954,9 @@ async function enrichCharactersMetadata(cards) {
               media(type: ANIME, sort: POPULARITY_DESC, page: 1, perPage: 1) {
                 edges {
                   characterRole
+                  node {
+                    averageScore
+                  }
                 }
               }
             }
@@ -619,9 +976,11 @@ async function enrichCharactersMetadata(cards) {
         const json = await response.json()
         const chars = json?.data?.Page?.characters || []
         for (const char of chars) {
+          const edge = char.media?.edges?.[0]
           const meta = {
             gender: char.gender || null,
-            primaryRole: char.media?.edges?.[0]?.characterRole || null,
+            primaryRole: edge?.characterRole || null,
+            animeAverageScore: edge?.node?.averageScore ?? null,
           }
           metaMap.set(char.id, meta)
           setCachedMeta(
@@ -643,6 +1002,7 @@ async function enrichCharactersMetadata(cards) {
       ...card,
       gender: meta?.gender || card.gender || null,
       effectiveRole: card.strictRole || meta?.primaryRole || null,
+      animeAverageScore: meta?.animeAverageScore ?? null,
     }
   })
 }
@@ -715,6 +1075,7 @@ async function enrichAnimesMetadata(cards) {
             hasPrequel,
             hasSequel,
             fullTags,
+            relationsLoaded: true,
           }
           metaMap.set(media.id, meta)
           setCachedMeta(
@@ -740,6 +1101,7 @@ async function enrichAnimesMetadata(cards) {
       ...card,
       hasPrequel: meta.hasPrequel,
       hasSequel: meta.hasSequel,
+      relationsLoaded: Boolean(meta.relationsLoaded),
       tags: mergedTags,
     }
   })
@@ -763,10 +1125,11 @@ function normalizeAnimeCard(anime) {
     episodes: anime.episodes || null,
     season: anime.season || null,
     year,
-    averageScore: anime.averageScore || null,
+    averageScore: anime.averageScore ?? null,
     studio,
     hasPrequel: false,
     hasSequel: false,
+    relationsLoaded: false,
   }
 }
 
@@ -777,10 +1140,12 @@ function normalizeCharacterCard(char) {
     name: char.name,
     subtitle: char.primaryAnimeTitle || 'Anime',
     image: char.image || '',
-    favourites: char.favourites || 0,
+    favourites: char.favourites ?? null,
     strictRole: char.strictRole || null,
     effectiveRole: char.strictRole || null,
     gender: null,
+    animeAverageScore: null,
+    traits: null,
     primaryAnimeId: char.primaryAnimeId || char.primaryAnimeTitle || char.id,
     primaryAnimeTitle: char.primaryAnimeTitle || 'Anime',
     primaryGenres: char.primaryGenres || [],
@@ -842,10 +1207,17 @@ async function createRoundData(pool, entityMode, playMode) {
   }
 
   if (entityMode === 'character') {
-    const combined = await enrichCharactersMetadata([...boardP1, ...boardP2])
-    boardP1 = combined.slice(0, boardP1.length)
+    const [enrichedChars, traitsMap] = await Promise.all([
+      enrichCharactersMetadata([...boardP1, ...boardP2]),
+      loadCharacterTraits(),
+    ])
+    const withTraits = enrichedChars.map((char) => ({
+      ...char,
+      traits: traitsMap[String(char.id)] || null,
+    }))
+    boardP1 = withTraits.slice(0, boardP1.length)
     if (playMode === '2p') {
-      boardP2 = combined.slice(boardP1.length)
+      boardP2 = withTraits.slice(boardP1.length)
     }
   } else {
     const combined = await enrichAnimesMetadata([...boardP1, ...boardP2])
@@ -944,7 +1316,7 @@ async function loadAniWhoPool(
 }
 
 function formatGenderLabel(gender) {
-  if (!gender) return 'No especificado'
+  if (!gender || gender.toLowerCase() === 'unknown') return 'Desconocido'
   if (gender.toLowerCase() === 'male') return 'Hombre (Male)'
   if (gender.toLowerCase() === 'female') return 'Mujer (Female)'
   return gender
@@ -953,7 +1325,12 @@ function formatGenderLabel(gender) {
 function formatRoleLabel(role) {
   if (role === 'MAIN') return 'Protagonista (MAIN)'
   if (role === 'SUPPORTING') return 'Secundario (SUPPORTING)'
-  return 'Variable / No especificado'
+  return 'Variable / Desconocido'
+}
+
+function formatTraitLabel(value, labelsMap) {
+  if (!value || value === 'unknown') return 'Desconocido'
+  return labelsMap[value] || value
 }
 
 function buildCustomQuestionDisplay(customQ, selectedValue) {
@@ -970,13 +1347,58 @@ function computePoolYears(pool, entityMode) {
     .filter((y) => Number.isInteger(y) && y > 1910 && y <= currentYear + 1)
 
   const minYear = years.length > 0 ? Math.min(...years) : 1970
-  const maxYear = Math.max(currentYear, ...(years.length > 0 ? years : [currentYear]))
+  const maxYear = Math.max(
+    currentYear,
+    ...(years.length > 0 ? years : [currentYear])
+  )
 
   const list = []
   for (let y = minYear; y <= maxYear; y++) {
     list.push(y)
   }
   return list
+}
+
+function groupTemplatesForSelect(templates) {
+  const groups = []
+  const groupMap = new Map()
+
+  for (const tpl of templates) {
+    const groupName = tpl.group || 'Otras'
+    if (!groupMap.has(groupName)) {
+      const bucket = { name: groupName, items: [] }
+      groupMap.set(groupName, bucket)
+      groups.push(bucket)
+    }
+    groupMap.get(groupName).items.push(tpl)
+  }
+
+  return groups
+}
+
+function formatAnswerBadge(answer) {
+  if (answer === true) {
+    return {
+      text: '✅ SÍ',
+      shortText: 'SÍ',
+      bannerClass: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200',
+      badgeClass: 'bg-emerald-500/20 text-emerald-300',
+    }
+  }
+  if (answer === false) {
+    return {
+      text: '❌ NO',
+      shortText: 'NO',
+      bannerClass: 'bg-rose-500/15 border-rose-500/40 text-rose-200',
+      badgeClass: 'bg-rose-500/20 text-rose-300',
+    }
+  }
+  return {
+    text: '🤷 NO LO SÉ',
+    shortText: 'NO LO SÉ',
+    bannerClass: 'bg-amber-500/15 border-amber-500/40 text-amber-200',
+    badgeClass: 'bg-amber-500/20 text-amber-300',
+  }
 }
 
 function AniWho({
@@ -989,8 +1411,6 @@ function AniWho({
 }) {
   const isMultiplayerReady = Boolean(player1 && player2)
   const singlePlayer = player1 || player2
-
-  const entryIdRef = useRef(0)
 
   const [source, setSource] = useState(() =>
     isMultiplayerReady ? 'multi' : 'global'
@@ -1047,6 +1467,13 @@ function AniWho({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
+  const entryIdRef = useRef(0)
+
+  function nextEntryId(prefix = 'entry') {
+    entryIdRef.current += 1
+    return `${prefix}-${entryIdRef.current}`
+  }
+
   const activeDifficulty =
     DIFFICULTIES.find((d) => d.id === difficulty) || DIFFICULTIES[1]
   const multiplier = source === 'global' ? activeDifficulty.multiplier : 1
@@ -1055,6 +1482,15 @@ function AniWho({
     (versus?.enabled ? versus.player1?.name : player1?.name) || 'Jugador 1'
   const player2Label =
     (versus?.enabled ? versus.player2?.name : player2?.name) || 'Jugador 2'
+
+  const currentBoard = activeTurn === 1 ? boardP1 : boardP2
+  const currentFlippedIds = activeTurn === 1 ? flippedIdsP1 : flippedIdsP2
+  const currentHistory = activeTurn === 1 ? historyP1 : historyP2
+  const currentTarget = activeTurn === 1 ? targetP1 : targetP2
+
+  const hasBoardPhysicalTraits =
+    entityMode === 'character' &&
+    [...boardP1, ...boardP2].some((card) => Boolean(card.traits))
 
   const mergedTagsList = Array.from(
     new Set([
@@ -1070,7 +1506,7 @@ function AniWho({
   const baseTemplates =
     entityMode === 'anime'
       ? buildAnimeTemplates(mergedTagsList, availableYears)
-      : buildCharacterTemplates(mergedTagsList)
+      : buildCharacterTemplates(mergedTagsList, hasBoardPhysicalTraits)
 
   const entityCustomTemplates =
     playMode === '2p'
@@ -1078,14 +1514,17 @@ function AniWho({
           .filter((cq) => cq.entityType === entityMode)
           .map((cq) => ({
             id: cq.id,
+            group: '⭐ Personalizadas',
             isCustom: true,
-            label: `Personalizada: ${cq.promptText}`,
+            label: cq.promptText,
             promptText: cq.promptText,
             options: cq.options.map((opt) => ({ value: opt, label: opt })),
           }))
       : []
 
   const allAvailableTemplates = [...baseTemplates, ...entityCustomTemplates]
+  const groupedTemplates = groupTemplatesForSelect(allAvailableTemplates)
+
   const currentTemplate =
     allAvailableTemplates.find((t) => t.id === selectedTemplateId) ||
     allAvailableTemplates[0]
@@ -1102,17 +1541,16 @@ function AniWho({
     ? selectedOptionValue
     : currentTemplate?.options?.[0]?.value || ''
 
-  const currentBoard = activeTurn === 1 ? boardP1 : boardP2
-  const currentFlippedIds = activeTurn === 1 ? flippedIdsP1 : flippedIdsP2
-  const currentHistory = activeTurn === 1 ? historyP1 : historyP2
-  const currentTarget = activeTurn === 1 ? targetP1 : targetP2
+  const soloPenalizedQuestions = historyP1.filter(
+    (entry) => entry.answer !== null
+  ).length
 
   const soloPointsPreview = Math.max(
     MIN_ROUND_POINTS,
     Math.round(
       Math.max(
         MIN_ROUND_POINTS,
-        BASE_START_POINTS - historyP1.length * QUESTION_PENALTY
+        BASE_START_POINTS - soloPenalizedQuestions * QUESTION_PENALTY
       ) * multiplier
     )
   )
@@ -1123,11 +1561,13 @@ function AniWho({
           .filter((card) => {
             if (flippedIdsP1.includes(card.id)) return false
             return historyP1.some((entry) => {
-              if (!entry.evaluate) return false
-              return (
-                entry.evaluate(card, entry.selectedValue, entry.selectedOperator) !==
-                entry.answer
+              if (!entry.evaluate || entry.answer === null) return false
+              const cardResult = entry.evaluate(
+                card,
+                entry.selectedValue,
+                entry.selectedOperator
               )
+              return cardResult !== null && cardResult !== entry.answer
             })
           })
           .map((card) => card.id)
@@ -1337,9 +1777,14 @@ function AniWho({
     if (phase !== 'playing' || !currentTemplate || pendingQuestion) return
     if (playMode === '2p' && turnAsked) return
 
-    const chosenOption =
-      currentTemplate.options.find((o) => o.value === effectiveOptionValue) ||
-      currentTemplate.options[0]
+    const hasOptions =
+      Array.isArray(currentTemplate.options) &&
+      currentTemplate.options.length > 0
+
+    const chosenOption = hasOptions
+      ? currentTemplate.options.find((o) => o.value === effectiveOptionValue) ||
+        currentTemplate.options[0]
+      : null
 
     const chosenOperator = currentTemplate.operators
       ? currentTemplate.operators.find((op) => op.value === effectiveOperator) ||
@@ -1347,29 +1792,34 @@ function AniWho({
       : null
 
     const operatorText = chosenOperator ? ` ${chosenOperator.label}` : ''
+    const optionText = chosenOption ? ` ${chosenOption.label}` : ''
 
     const questionText = currentTemplate.isCustom
-      ? buildCustomQuestionDisplay(currentTemplate, chosenOption.label)
-      : `${currentTemplate.prefix}${operatorText} ${chosenOption.label}${
-          currentTemplate.suffix.startsWith('?')
-            ? currentTemplate.suffix
-            : ` ${currentTemplate.suffix}`
-        }`
+      ? buildCustomQuestionDisplay(
+          currentTemplate,
+          chosenOption?.label || ''
+        )
+      : currentTemplate.suffix
+        ? `${currentTemplate.prefix}${operatorText}${optionText}${
+            currentTemplate.suffix.startsWith('?')
+              ? currentTemplate.suffix
+              : ` ${currentTemplate.suffix}`
+          }`
+        : `${currentTemplate.prefix}${operatorText}${optionText}`
 
     if (playMode === 'solo') {
       if (!currentTemplate.evaluate || !targetP1) return
       const answer = currentTemplate.evaluate(
         targetP1,
-        chosenOption.value,
+        chosenOption?.value || '',
         chosenOperator?.value
       )
-      entryIdRef.current += 1
       const entry = {
-        id: `q-${entryIdRef.current}`,
+        id: nextEntryId('q'),
         questionText,
         answer,
         templateId: currentTemplate.id,
-        selectedValue: chosenOption.value,
+        selectedValue: chosenOption?.value || '',
         selectedOperator: chosenOperator?.value || '',
         evaluate: currentTemplate.evaluate,
         isCustom: false,
@@ -1383,25 +1833,24 @@ function AniWho({
       setAccuseMode(false)
       return
     }
-    
-    entryIdRef.current += 1
+
     setPendingQuestion({
-      id: `q-${entryIdRef.current}`,
+      id: nextEntryId('q'),
       questionText,
       templateId: currentTemplate.id,
-      selectedValue: chosenOption.value,
+      selectedValue: chosenOption?.value || '',
       selectedOperator: chosenOperator?.value || '',
       isCustom: Boolean(currentTemplate.isCustom),
     })
     setAccuseMode(false)
   }
 
-  function handleRivalAnswer(answerBool) {
+  function handleRivalAnswer(answerTriState) {
     if (!pendingQuestion || playMode !== '2p') return
 
     const entry = {
       ...pendingQuestion,
-      answer: answerBool,
+      answer: answerTriState,
     }
 
     if (activeTurn === 1) {
@@ -1412,11 +1861,14 @@ function AniWho({
 
     setLastFeedback({
       questionText: pendingQuestion.questionText,
-      answer: answerBool,
+      answer: answerTriState,
       playerTurn: activeTurn,
     })
     setPendingQuestion(null)
-    setTurnAsked(true)
+
+    if (answerTriState !== null) {
+      setTurnAsked(true)
+    }
   }
 
   function handleAutoFlipDiscarded() {
@@ -1462,7 +1914,7 @@ function AniWho({
               score: nextTotalScore,
               details: {
                 correct: nextWins,
-                questionsAsked: historyP1.length,
+                questionsAsked: soloPenalizedQuestions,
                 entityMode,
                 difficulty: source === 'global' ? difficulty : 'list',
                 multiplier,
@@ -1553,7 +2005,7 @@ function AniWho({
     }
 
     const newItem = {
-      id: `custom-${Date.now()}`,
+      id: nextEntryId('custom'),
       entityType: customEntityInput,
       promptText: prompt,
       options: Array.from(new Set(options)),
@@ -1583,7 +2035,9 @@ function AniWho({
   }
 
   const imageFitClass =
-    entityMode === 'anime' ? 'object-cover object-center' : 'object-cover object-top'
+    entityMode === 'anime'
+      ? 'object-cover object-center'
+      : 'object-cover object-top'
 
   const activePlayerName = activeTurn === 1 ? player1Label : player2Label
   const rivalPlayerName = activeTurn === 1 ? player2Label : player1Label
@@ -1591,6 +2045,8 @@ function AniWho({
 
   function renderInspectorModal() {
     if (!inspectedCard) return null
+
+    const traits = inspectedCard.traits
 
     return (
       <div
@@ -1641,7 +2097,8 @@ function AniWho({
                   <span className="text-slate-400">Temporada:</span>
                   <span className="font-semibold text-white">
                     {inspectedCard.season
-                      ? SEASON_LABELS[inspectedCard.season] || inspectedCard.season
+                      ? SEASON_LABELS[inspectedCard.season] ||
+                        inspectedCard.season
                       : 'No especificada'}
                   </span>
                 </div>
@@ -1674,7 +2131,10 @@ function AniWho({
                 <div className="flex justify-between gap-3">
                   <span className="text-slate-400">Precuela / Secuela:</span>
                   <span className="font-semibold text-white">
-                    {inspectedCard.hasPrequel ? 'Precuela: Sí' : 'Precuela: No'} ·{' '}
+                    {inspectedCard.hasPrequel
+                      ? 'Precuela: Sí'
+                      : 'Precuela: No'}{' '}
+                    ·{' '}
                     {inspectedCard.hasSequel ? 'Secuela: Sí' : 'Secuela: No'}
                   </span>
                 </div>
@@ -1726,16 +2186,101 @@ function AniWho({
                 <div className="flex justify-between gap-3">
                   <span className="text-slate-400">Favoritos AniList:</span>
                   <span className="font-semibold text-amber-300">
-                    ❤️ {Number(inspectedCard.favourites || 0).toLocaleString('es-ES')}
+                    ❤️{' '}
+                    {inspectedCard.favourites !== null &&
+                    inspectedCard.favourites !== undefined
+                      ? Number(inspectedCard.favourites).toLocaleString('es-ES')
+                      : 'Desconocido'}
                   </span>
                 </div>
                 <div className="flex justify-between gap-3">
                   <span className="text-slate-400">Año debut:</span>
                   <span className="font-semibold text-white">
-                    {inspectedCard.debutYear || '—'}
+                    {inspectedCard.debutYear || 'Desconocido'}
                   </span>
                 </div>
-                <div>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-400">Nota media de su anime:</span>
+                  <span className="font-semibold text-amber-300">
+                    {inspectedCard.animeAverageScore !== null &&
+                    inspectedCard.animeAverageScore !== undefined
+                      ? `${inspectedCard.animeAverageScore}%`
+                      : 'Desconocida'}
+                  </span>
+                </div>
+
+                {traits && (
+                  <div className="pt-2 mt-2 border-t border-slate-800 space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-pink-300">
+                      🎨 Rasgos físicos
+                    </p>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-400">Color de pelo:</span>
+                      <span className="font-semibold text-white">
+                        {formatTraitLabel(traits.hairColor, HAIR_COLOR_LABELS)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-400">Largo del pelo:</span>
+                      <span className="font-semibold text-white">
+                        {formatTraitLabel(
+                          traits.hairLength,
+                          HAIR_LENGTH_LABELS
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-400">Color de ojos:</span>
+                      <span className="font-semibold text-white">
+                        {formatTraitLabel(traits.eyeColor, EYE_COLOR_LABELS)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-400">Estatura:</span>
+                      <span className="font-semibold text-white">
+                        {formatTraitLabel(traits.heightCategory, HEIGHT_LABELS)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-400">Grupo de edad:</span>
+                      <span className="font-semibold text-white">
+                        {formatTraitLabel(traits.ageGroup, AGE_GROUP_LABELS)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-400">Especie:</span>
+                      <span className="font-semibold text-white">
+                        {formatTraitLabel(traits.species, SPECIES_LABELS)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block mb-1">
+                        Rasgos y accesorios:
+                      </span>
+                      {Array.isArray(traits.features) &&
+                      traits.features.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {traits.features.map((feat) => (
+                            <span
+                              key={feat}
+                              className="px-2 py-0.5 rounded-md bg-pink-500/15 border border-pink-500/30 text-pink-200"
+                            >
+                              {FEATURE_LABELS[feat] || feat}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-500">
+                          {Array.isArray(traits.features)
+                            ? 'Ninguno destacado'
+                            : 'Desconocido'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-1">
                   <span className="text-slate-400 block mb-1">
                     Géneros de su anime:
                   </span>
@@ -1803,7 +2348,8 @@ function AniWho({
                 ➕ Preguntas personalizadas
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Activas en Modo 2 Jugadores (requieren respuesta manual del rival).
+                Activas en Modo 2 Jugadores (requieren respuesta manual del
+                rival).
               </p>
             </div>
             <button
@@ -1919,6 +2465,10 @@ function AniWho({
       </div>
     )
   }
+
+  const lastFeedbackStyle = lastFeedback
+    ? formatAnswerBadge(lastFeedback.answer)
+    : null
 
   return (
     <div className="space-y-6">
@@ -2192,9 +2742,11 @@ function AniWho({
                   {winnerInfo.winnerTurn === 1 ? (
                     <>
                       Has descubierto al objetivo en{' '}
-                      <strong className="text-white">{historyP1.length}</strong>{' '}
-                      {historyP1.length === 1 ? 'pregunta' : 'preguntas'}. Total
-                      acumulado en la sesión:{' '}
+                      <strong className="text-white">
+                        {soloPenalizedQuestions}
+                      </strong>{' '}
+                      {soloPenalizedQuestions === 1 ? 'pregunta' : 'preguntas'}.
+                      Total acumulado en la sesión:{' '}
                       <strong className="text-amber-300">
                         {sessionScore} pts
                       </strong>
@@ -2258,7 +2810,9 @@ function AniWho({
 
             <div
               className={`grid gap-4 text-left ${
-                playMode === '2p' ? 'grid-cols-1 sm:grid-cols-2' : 'max-w-xs mx-auto'
+                playMode === '2p'
+                  ? 'grid-cols-1 sm:grid-cols-2'
+                  : 'max-w-xs mx-auto'
               }`}
             >
               <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3 flex items-center gap-3">
@@ -2336,7 +2890,8 @@ function AniWho({
                       {sessionScore} pts
                     </strong>{' '}
                     <span className="text-xs text-slate-500">
-                      ({sessionWins} {sessionWins === 1 ? 'victoria' : 'victorias'})
+                      ({sessionWins}{' '}
+                      {sessionWins === 1 ? 'victoria' : 'victorias'})
                     </span>
                   </span>
                 </>
@@ -2425,8 +2980,8 @@ function AniWho({
                 </h3>
                 <p className="text-xs text-slate-400">
                   {playMode === 'solo'
-                    ? 'Cada pregunta resta 15 pts del valor de la ronda (mín. 15 pts base). Las personalizadas solo están activas en 2P.'
-                    : 'Elige una pregunta, lánzala y espera a que tu rival responda SÍ o NO.'}
+                    ? 'Cada SÍ o NO resta 15 pts (mín. 15 pts base). Si sale "NO LO SÉ", no penaliza ni descarta.'
+                    : 'Elige una pregunta, lánzala y espera a que tu rival responda SÍ, NO o NO LO SÉ.'}
                 </p>
               </div>
               <button
@@ -2450,20 +3005,27 @@ function AniWho({
                 <p className="text-lg sm:text-xl font-extrabold text-white">
                   {pendingQuestion.questionText}
                 </p>
-                <div className="flex justify-center gap-4">
+                <div className="flex flex-wrap justify-center gap-3">
                   <button
                     type="button"
                     onClick={() => handleRivalAnswer(true)}
-                    className="px-8 py-3 rounded-xl font-extrabold text-base bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer shadow-lg shadow-emerald-600/20"
+                    className="px-7 py-3 rounded-xl font-extrabold text-base bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer shadow-lg shadow-emerald-600/20"
                   >
                     ✅ SÍ
                   </button>
                   <button
                     type="button"
                     onClick={() => handleRivalAnswer(false)}
-                    className="px-8 py-3 rounded-xl font-extrabold text-base bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer shadow-lg shadow-rose-600/20"
+                    className="px-7 py-3 rounded-xl font-extrabold text-base bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer shadow-lg shadow-rose-600/20"
                   >
                     ❌ NO
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRivalAnswer(null)}
+                    className="px-7 py-3 rounded-xl font-extrabold text-base bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer shadow-lg shadow-amber-500/20"
+                  >
+                    🤷 NO LO SÉ
                   </button>
                 </div>
               </div>
@@ -2475,10 +3037,14 @@ function AniWho({
                   disabled={playMode === '2p' && turnAsked}
                   className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white focus:outline-none focus:border-indigo-500"
                 >
-                  {allAvailableTemplates.map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tpl.label}
-                    </option>
+                  {groupedTemplates.map((grp) => (
+                    <optgroup key={grp.name} label={grp.name}>
+                      {grp.items.map((tpl) => (
+                        <option key={tpl.id} value={tpl.id}>
+                          {tpl.label}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
 
@@ -2512,26 +3078,30 @@ function AniWho({
                     </select>
                   )}
 
-                  <select
-                    value={effectiveOptionValue}
-                    onChange={(e) => setSelectedOptionValue(e.target.value)}
-                    disabled={playMode === '2p' && turnAsked}
-                    className="px-2.5 py-1 rounded-lg bg-indigo-600/20 border border-indigo-400/50 text-indigo-200 font-bold text-sm focus:outline-none max-w-52"
-                  >
-                    {currentTemplate.options.map((opt) => (
-                      <option
-                        key={opt.value}
-                        value={opt.value}
-                        className="bg-slate-900 text-white"
-                      >
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                  {currentTemplate.options?.length > 0 && (
+                    <select
+                      value={effectiveOptionValue}
+                      onChange={(e) => setSelectedOptionValue(e.target.value)}
+                      disabled={playMode === '2p' && turnAsked}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-600/20 border border-indigo-400/50 text-indigo-200 font-bold text-sm focus:outline-none max-w-60"
+                    >
+                      {currentTemplate.options.map((opt) => (
+                        <option
+                          key={opt.value}
+                          value={opt.value}
+                          className="bg-slate-900 text-white"
+                        >
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
 
-                  <span>
-                    {currentTemplate.isCustom ? '?' : currentTemplate.suffix}
-                  </span>
+                  {currentTemplate.isCustom ? (
+                    <span>?</span>
+                  ) : currentTemplate.suffix ? (
+                    <span>{currentTemplate.suffix}</span>
+                  ) : null}
                 </div>
 
                 <button
@@ -2551,22 +3121,20 @@ function AniWho({
               </div>
             )}
 
-            {lastFeedback && lastFeedback.playerTurn === activeTurn && (
-              <div
-                className={`rounded-xl px-4 py-3 border flex flex-wrap items-center justify-between gap-2 ${
-                  lastFeedback.answer
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
-                    : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
-                }`}
-              >
-                <span className="text-sm font-medium">
-                  {lastFeedback.questionText}
-                </span>
-                <span className="text-base font-extrabold px-3 py-0.5 rounded-lg bg-slate-950/60">
-                  {lastFeedback.answer ? '✅ SÍ' : '❌ NO'}
-                </span>
-              </div>
-            )}
+            {lastFeedback &&
+              lastFeedback.playerTurn === activeTurn &&
+              lastFeedbackStyle && (
+                <div
+                  className={`rounded-xl px-4 py-3 border flex flex-wrap items-center justify-between gap-2 ${lastFeedbackStyle.bannerClass}`}
+                >
+                  <span className="text-sm font-medium">
+                    {lastFeedback.questionText}
+                  </span>
+                  <span className="text-base font-extrabold px-3 py-0.5 rounded-lg bg-slate-950/60">
+                    {lastFeedbackStyle.text}
+                  </span>
+                </div>
+              )}
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-4 gap-5 items-start">
@@ -2660,25 +3228,24 @@ function AniWho({
                 </p>
               ) : (
                 <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-                  {currentHistory.map((item) => (
-                    <div
-                      key={item.id}
-                      className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 text-xs flex items-start justify-between gap-2"
-                    >
-                      <span className="text-slate-300 leading-snug">
-                        {item.questionText}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-md font-bold shrink-0 ${
-                          item.answer
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : 'bg-rose-500/20 text-rose-300'
-                        }`}
+                  {currentHistory.map((item) => {
+                    const style = formatAnswerBadge(item.answer)
+                    return (
+                      <div
+                        key={item.id}
+                        className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 text-xs flex items-start justify-between gap-2"
                       >
-                        {item.answer ? 'SÍ' : 'NO'}
-                      </span>
-                    </div>
-                  ))}
+                        <span className="text-slate-300 leading-snug">
+                          {item.questionText}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md font-bold shrink-0 ${style.badgeClass}`}
+                        >
+                          {style.shortText}
+                        </span>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </div>

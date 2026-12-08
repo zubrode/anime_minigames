@@ -35,6 +35,7 @@ An interactive web application of anime-themed minigames powered by the public *
 - **Local Multiplayer & Shared Lists:** Connect up to two public AniList profiles simultaneously to compete locally or filter game pools using both users' shared/combined anime lists.
 - **AniList Public Profile Sync:** Connect any public AniList username (with avatar display) to filter game pools using that user's personal anime list instead of the global catalog.
 - **Serverless Architecture & Vercel Deployment:** Hosted on **Vercel** for seamless online access across devices, querying APIs directly or via static snapshots and persisting user scores via Supabase without a custom backend server.
+- **Character Physical Traits Dataset & Pipeline**: Curated static database (`public/data/character-traits.json`) covering 2,073 unique characters across the Global Top 750 and personal AniList collections with controlled-vocabulary physical attributes, backed by incremental Node.js extraction and schema-validation scripts (`scripts/export-pending-traits.mjs`, `scripts/merge-and-validate-traits.mjs`).
 ---
 
 ## 🛠️ Tech Stack
@@ -84,6 +85,7 @@ An interactive web application of anime-themed minigames powered by the public *
 - [ ] **Profile Customization & Settings:** Dedicated user profile view to manage default AniList handles, avatars, and account preferences, alongside lifetime player statistics.
 - [ ] **Achievements & Milestone Badges:** Unlockable achievement system rewarding streaks, accuracy milestones, and mastery across individual minigames.
 - [ ] **Record Trophies & Personal Best Badges:** Visual trophy showcase and hub card badges highlighting personal high scores, podium finishes, and broken records.
+- [ ] **AniWordle (Characters Mode)**: Classic Wordle-style deduction mode for anime characters powered by the 2,073-character physical traits dataset (`character-traits.json`), comparing attributes per guess (gender, hair color, eye color, height category, age group, species, debut year, and franchise) with color-coded feedback clues.
 ---
 
 ## 🚀 Getting Started
