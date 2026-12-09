@@ -657,6 +657,44 @@ function GamePreview({ gameId }) {
         </div>
       )
 
+    case 'ani-connections':
+      return (
+        <div className="w-full h-36 rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden mb-4 p-3 flex flex-col justify-between select-none">
+          <div className="rounded-lg bg-amber-400/20 border border-amber-400/60 px-2.5 py-1.5 flex items-center justify-between gap-2">
+            <span className="text-[8px] font-extrabold text-amber-200 truncate">
+              Pelo blanco o plateado
+            </span>
+            <span className="text-[8px] font-extrabold text-amber-300 shrink-0">
+              ✓ 4/4
+            </span>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1.5 w-full">
+            <div className="h-11 rounded-lg bg-indigo-950/70 border border-indigo-400 flex flex-col items-center justify-center text-xs shadow shadow-indigo-500/15">
+              <span>🗡️</span>
+              <span className="text-[7px] text-indigo-200 font-bold">✓</span>
+            </div>
+            <div className="h-11 rounded-lg bg-slate-900 border border-slate-800 flex flex-col items-center justify-center text-xs opacity-75">
+              <span>👓</span>
+              <span className="text-[7px] text-slate-400 font-bold">•</span>
+            </div>
+            <div className="h-11 rounded-lg bg-indigo-950/70 border border-indigo-400 flex flex-col items-center justify-center text-xs shadow shadow-indigo-500/15">
+              <span>🔥</span>
+              <span className="text-[7px] text-indigo-200 font-bold">✓</span>
+            </div>
+            <div className="h-11 rounded-lg bg-slate-900 border border-slate-800 flex flex-col items-center justify-center text-xs opacity-75">
+              <span>🎭</span>
+              <span className="text-[7px] text-slate-400 font-bold">•</span>
+            </div>
+          </div>
+
+          <div className="flex justify-between items-center text-[8px] text-slate-400 font-semibold">
+            <span>4 Grupos · 16 Personajes</span>
+            <span>❤️❤️❤️❤️❤️</span>
+          </div>
+        </div>
+      )
+
     default:
       return null
   }

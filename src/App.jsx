@@ -4,6 +4,7 @@ import GamePreview from './components/GamePreview'
 import Leaderboard from './components/Leaderboard'
 import VersusBar from './components/VersusBar'
 import AniCard from './games/AniCard'
+import AniConnections from './games/AniConnections'
 import AniFramed from './games/AniFramed'
 import AnimeChain from './games/AnimeChain'
 import AnimeTimeline from './games/AnimeTimeline'
@@ -1101,6 +1102,30 @@ function App() {
                   Jugar →
                 </button>
               </div>
+
+              <div className="bg-slate-900 border border-slate-800 hover:border-orange-500/60 rounded-2xl p-5 flex flex-col justify-between transition shadow-xl">
+                <div>
+                  <GamePreview gameId="ani-connections" />
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>🗂️</span> AniConnections
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30 shrink-0">
+                      4×4 Grupos
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mb-5">
+                    Encuentra las 4 conexiones ocultas entre 16 personajes de
+                    animes distintos antes de perder 5 vidas.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveGame('ani-connections')}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm bg-orange-600 hover:bg-orange-500 text-white transition cursor-pointer"
+                >
+                  Jugar →
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -1517,6 +1542,29 @@ function App() {
               </p>
             </header>
             <AniWho
+              key={playersKey}
+              player1={player1}
+              player2={player2}
+              combineMode={combineMode}
+              includePlanning={includePlanning}
+              versus={versusConfig}
+              onSaveScore={handleSaveScore}
+            />
+          </div>
+        )}
+
+        {activeGame === 'ani-connections' && (
+          <div>
+            <header className="text-center mb-8">
+              <h2 className="text-2xl md:text-3xl font-bold text-white mb-1">
+                🗂️ AniConnections
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Agrupa los 16 personajes en 4 categorías ocultas antes de
+                quedarte sin vidas
+              </p>
+            </header>
+            <AniConnections
               key={playersKey}
               player1={player1}
               player2={player2}

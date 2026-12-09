@@ -31,6 +31,7 @@ export const GAMES_CATALOG = [
   { id: 'slot-machine', name: 'Slot Machine', emoji: '🎰' },
   { id: 'ani-puzzle', name: 'AniPuzzle', emoji: '🧩' },
   { id: 'ani-who', name: 'AniWho?', emoji: '🎭' },
+  { id: 'ani-connections', name: 'AniConnections', emoji: '🗂️' },
 ]
 
 function normalizeUsername(username) {

@@ -2061,7 +2061,7 @@ function AniWho({
             <img
               src={inspectedCard.image}
               alt={inspectedCard.name}
-              className={`w-24 h-32 rounded-xl bg-slate-800 shrink-0 ${imageFitClass}`}
+              className={`w-28 aspect-[3/4] rounded-xl bg-slate-800 shrink-0 ${imageFitClass}`}
             />
             <div className="min-w-0 flex-1">
               <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
@@ -2668,7 +2668,7 @@ function AniWho({
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
                 {(phase === 'setup_p1' ? boardP2 : boardP1).map((card) => (
                   <button
                     key={card.id}
@@ -2676,7 +2676,7 @@ function AniWho({
                     onClick={() => handleSelectCrossTarget(card)}
                     className="group bg-slate-900 border border-slate-800 hover:border-violet-400 rounded-2xl overflow-hidden text-left transition cursor-pointer shadow-lg flex flex-col"
                   >
-                    <div className="h-36 sm:h-44 w-full bg-slate-800 overflow-hidden relative">
+                    <div className="aspect-[3/4] w-full bg-slate-800 overflow-hidden relative">
                       <img
                         src={card.image}
                         alt={card.name}
@@ -2686,8 +2686,8 @@ function AniWho({
                         Elegir objetivo
                       </span>
                     </div>
-                    <div className="p-2.5">
-                      <p className="text-xs font-bold text-white line-clamp-2 leading-tight">
+                    <div className="p-2.5 sm:p-3">
+                      <p className="text-xs sm:text-sm font-bold text-white line-clamp-2 leading-tight">
                         {card.name}
                       </p>
                       <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">
@@ -2819,7 +2819,7 @@ function AniWho({
                 <img
                   src={targetP1?.image}
                   alt={targetP1?.name}
-                  className={`w-16 h-20 rounded-lg bg-slate-800 shrink-0 ${imageFitClass}`}
+                  className={`w-20 h-28 rounded-lg bg-slate-800 shrink-0 ${imageFitClass}`}
                 />
                 <div className="min-w-0">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
@@ -2841,7 +2841,7 @@ function AniWho({
                   <img
                     src={targetP2.image}
                     alt={targetP2.name}
-                    className={`w-16 h-20 rounded-lg bg-slate-800 shrink-0 ${imageFitClass}`}
+                    className={`w-20 h-28 rounded-lg bg-slate-800 shrink-0 ${imageFitClass}`}
                   />
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-violet-300">
@@ -3138,7 +3138,7 @@ function AniWho({
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-4 gap-5 items-start">
-            <div className="xl:col-span-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="xl:col-span-3 grid grid-cols-2 sm:grid-cols-4 gap-3.5">
               {currentBoard.map((card) => {
                 const isFlipped = currentFlippedIds.includes(card.id)
                 return (
@@ -3163,7 +3163,7 @@ function AniWho({
                           : 'bg-slate-900 border-slate-800 hover:border-indigo-400 shadow-lg'
                     }`}
                   >
-                    <div className="h-36 sm:h-44 w-full bg-slate-800 overflow-hidden relative">
+                    <div className="aspect-[3/4] w-full bg-slate-800 overflow-hidden relative">
                       <img
                         src={card.image}
                         alt={card.name}
@@ -3199,8 +3199,8 @@ function AniWho({
                       )}
                     </div>
 
-                    <div className="p-2.5 flex-1 flex flex-col justify-center">
-                      <p className="text-xs font-bold text-white line-clamp-2 leading-tight">
+                    <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-center">
+                      <p className="text-xs sm:text-sm font-bold text-white line-clamp-2 leading-tight">
                         {card.name}
                       </p>
                       <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">

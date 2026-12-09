@@ -34,6 +34,7 @@ const WITH_QUOTES = process.argv.includes('--with-quotes')
 const FRAMES_ONLY =
   process.argv.includes('--frames') || process.argv.includes('--frames-only')
 const WITH_FRAMES = process.argv.includes('--with-frames')
+const CLEAN_FRAMES_ONLY = process.argv.includes('--clean-frames')
 const RESUME_PROGRESS = process.argv.includes('--resume')
 const ENRICH_QUOTES = process.argv.includes('--enrich')
 
@@ -122,6 +123,7 @@ async function runGraphQL(query, variables = {}, attempt = 0) {
 const ANICARD_MEDIA_FRAGMENT = `
   fragment AniCardMediaFields on Media {
     id
+    status
     title {
       romaji
       english
@@ -170,6 +172,7 @@ function normalizeAniCardMedia(anime, fallbackRank) {
 
   return {
     id: anime.id,
+    status: anime.status || null,
     title: anime.title,
     synonyms: (anime.synonyms || []).slice(0, 6),
     coverImage: anime.coverImage,
@@ -606,12 +609,15 @@ async function fetchUserAnimeListExtended(userName) {
           entries {
             media {
               id
+              status
               isAdult
               format
               episodes
               seasonYear
               startDate {
                 year
+                month
+                day
               }
               title {
                 romaji
@@ -638,6 +644,7 @@ async function fetchUserAnimeListExtended(userName) {
       if (!media || media.isAdult) continue
       items.push({
         id: media.id,
+        status: media.status || null,
         format: media.format || null,
         episodes: media.episodes || null,
         seasonYear: media.seasonYear || null,
@@ -1291,6 +1298,144 @@ async function generateGlobalQuotes({ animes, characters, resume = false }) {
 // 5. GLOBAL FRAMES (TMDB + AniList Top 250 + Listas)
 // ======================================================
 
+async function enrichAnimesWithReleaseStatus(animes) {
+  const missingIds = Array.from(
+    new Set(
+      animes
+        .filter((a) => a?.id && !a.status)
+        .map((a) => a.id)
+    )
+  )
+
+  if (missingIds.length === 0) return animes
+
+  const statusMap = new Map()
+  const query = `
+    query ($ids: [Int]) {
+      Page(page: 1, perPage: 50) {
+        media(id_in: $ids, type: ANIME) {
+          id
+          status
+          seasonYear
+          startDate {
+            year
+            month
+            day
+          }
+        }
+      }
+    }
+  `
+
+  const chunks = chunkArray(missingIds, 50)
+  console.log(
+    `  🔎 Comprobando estado de estreno en AniList para ${missingIds.length} animes (${chunks.length} lotes)...`
+  )
+
+  for (let idx = 0; idx < chunks.length; idx++) {
+    try {
+      const data = await runGraphQL(query, { ids: chunks[idx] })
+      for (const media of data.Page?.media || []) {
+        statusMap.set(media.id, {
+          status: media.status || null,
+          seasonYear: media.seasonYear || null,
+          startDate: media.startDate || null,
+        })
+      }
+    } catch (err) {
+      console.warn(
+        `  ⚠️ No se pudo comprobar estado del lote ${idx + 1}/${chunks.length}: ${err.message}`
+      )
+    }
+    if (idx + 1 < chunks.length) {
+      await pause(REQUEST_GAP_MS)
+    }
+  }
+
+  return animes.map((anime) => {
+    const info = statusMap.get(anime.id)
+    if (!info) return anime
+    return {
+      ...anime,
+      status: anime.status || info.status,
+      seasonYear: anime.seasonYear || info.seasonYear,
+      startDate: anime.startDate?.year ? anime.startDate : info.startDate,
+    }
+  })
+}
+
+function isAnimeUnreleased(anime, nowDate = new Date()) {
+  if (!anime) return true
+
+  if (
+    anime.status === 'NOT_YET_RELEASED' ||
+    anime.status === 'CANCELLED'
+  ) {
+    return true
+  }
+
+  const year = anime.startDate?.year || anime.seasonYear
+  if (!year) return true
+
+  const currentYear = nowDate.getFullYear()
+  const currentMonth = nowDate.getMonth() + 1
+  const currentDay = nowDate.getDate()
+
+  if (year > currentYear) return true
+
+  if (year === currentYear && anime.startDate?.month) {
+    if (anime.startDate.month > currentMonth) return true
+    if (
+      anime.startDate.month === currentMonth &&
+      anime.startDate.day &&
+      anime.startDate.day > currentDay
+    ) {
+      return true
+    }
+  }
+
+  return false
+}
+
+function isEpisodeAired(episode, todayIso) {
+  if (!episode?.still_path) return false
+  if (!episode.air_date) return true
+  return episode.air_date <= todayIso
+}
+
+async function cleanExistingFramesFile() {
+  const existingFrames = await readJsonIfExists(FRAMES_FILE)
+  if (!Array.isArray(existingFrames) || existingFrames.length === 0) {
+    console.log('⚠️ No existe global-frames.json o está vacío.')
+    return []
+  }
+
+  const nonCuratedStubs = existingFrames
+    .filter((item) => item?.anilistId && item.curated !== true)
+    .map((item) => ({ id: item.anilistId }))
+
+  const checked = await enrichAnimesWithReleaseStatus(nonCuratedStubs)
+  const nowDate = new Date()
+  const unreleasedIds = new Set()
+
+  for (const anime of checked) {
+    if (isAnimeUnreleased(anime, nowDate)) {
+      unreleasedIds.add(anime.id)
+    }
+  }
+
+  const cleaned = existingFrames.filter(
+    (item) => item.curated === true || !unreleasedIds.has(item.anilistId)
+  )
+
+  const removedCount = existingFrames.length - cleaned.length
+  await fs.writeFile(FRAMES_FILE, JSON.stringify(cleaned))
+  console.log(
+    `✅ global-frames.json limpiado: -${removedCount} animes no estrenados eliminados (${cleaned.length} restantes).`
+  )
+  return cleaned
+}
+
 function buildTmdbImageUrl(filePath) {
   if (!filePath) return null
   const clean = filePath.startsWith('/') ? filePath : `/${filePath}`
@@ -1575,7 +1720,6 @@ async function selectFiveFramesForMovie(movieId, apiKey) {
 
   if (uniquePaths.length < 5) return null
 
-  // Índices repartidos: 2 menos votados (difícil), 2 intermedios, 1 más votado/icónico (fácil)
   const n = uniquePaths.length
   const pickedIndices = new Set([
     0,
@@ -1595,7 +1739,13 @@ async function selectFiveFramesForMovie(movieId, apiKey) {
     .map((idx) => buildTmdbImageUrl(uniquePaths[idx]))
 }
 
-async function selectFiveFramesForTv(tvId, anime, apiKey, tvDetailsCache) {
+async function selectFiveFramesForTv(
+  tvId,
+  anime,
+  apiKey,
+  tvDetailsCache,
+  todayIso
+) {
   let tvDetails = tvDetailsCache.get(tvId)
   if (!tvDetails) {
     tvDetails = await tmdbFetch(`/tv/${tvId}`, { language: 'en-US' }, apiKey)
@@ -1613,7 +1763,8 @@ async function selectFiveFramesForTv(tvId, anime, apiKey, tvDetailsCache) {
   await pause(TMDB_GAP_MS)
 
   if (
-    (!seasonData || !(seasonData.episodes || []).some((e) => e.still_path)) &&
+    (!seasonData ||
+      !(seasonData.episodes || []).some((e) => isEpisodeAired(e, todayIso))) &&
     seasonNumber !== 1
   ) {
     seasonData = await tmdbFetch(
@@ -1624,7 +1775,9 @@ async function selectFiveFramesForTv(tvId, anime, apiKey, tvDetailsCache) {
     await pause(TMDB_GAP_MS)
   }
 
-  const episodes = (seasonData?.episodes || []).filter((e) => e.still_path)
+  const episodes = (seasonData?.episodes || []).filter((e) =>
+    isEpisodeAired(e, todayIso)
+  )
   const imagesData = await tmdbFetch(`/tv/${tvId}/images`, {}, apiKey)
   await pause(TMDB_GAP_MS)
 
@@ -1641,7 +1794,6 @@ async function selectFiveFramesForTv(tvId, anime, apiKey, tvDetailsCache) {
     return null
   }
 
-  // Frame 5 (más fácil / icónico): still más votado del Episodio 1 o backdrop principal
   let ep1BestPath = null
   const usedSeason = seasonData?.season_number || seasonNumber
   const ep1 = episodes.find((e) => e.episode_number === 1)
@@ -1671,16 +1823,16 @@ async function selectFiveFramesForTv(tvId, anime, apiKey, tvDetailsCache) {
     episodes[0]?.still_path,
   ])
 
-  // Frames 1 y 2 (más difíciles): episodios intermedios/avanzados (6-12 o >12) o backdrops poco votados
   const midLateEps = episodes
     .filter((e) => e.episode_number >= 6 && e.episode_number <= 12)
     .concat(episodes.filter((e) => e.episode_number > 12))
   const midLateCandidates = [
     ...midLateEps.map((e) => e.still_path),
-    ...cleanBackdropsAsc.slice(0, Math.max(0, cleanBackdropsAsc.length - 1)).map((b) => b.file_path),
+    ...cleanBackdropsAsc
+      .slice(0, Math.max(0, cleanBackdropsAsc.length - 1))
+      .map((b) => b.file_path),
   ]
 
-  // Frames 3 y 4 (dificultad media): episodios tempranos (2-4)
   const earlyEps = episodes.filter(
     (e) => e.episode_number >= 2 && e.episode_number <= 4
   )
@@ -1699,9 +1851,13 @@ async function selectFiveFramesForTv(tvId, anime, apiKey, tvDetailsCache) {
   const frame3Path = takeUnique([...earlyCandidates, ...fallbackAll])
   const frame4Path = takeUnique([...earlyCandidates, ...fallbackAll])
 
-  const ordered = [frame1Path, frame2Path, frame3Path, frame4Path, frame5Path].filter(
-    Boolean
-  )
+  const ordered = [
+    frame1Path,
+    frame2Path,
+    frame3Path,
+    frame4Path,
+    frame5Path,
+  ].filter(Boolean)
   if (ordered.length < 5) return null
 
   return ordered.map(buildTmdbImageUrl)
@@ -1717,19 +1873,53 @@ async function generateGlobalFrames({ animes, resume = false }) {
 
   console.log('\n🎬 Generando snapshot de AniFramed (global-frames.json)...')
 
+  const rawTargetPool = await buildMergedAnimeTargetPool(
+    animes,
+    FRAMES_TOP_ANIMES
+  )
+  const enrichedPool = await enrichAnimesWithReleaseStatus(rawTargetPool)
+
+  const nowDate = new Date()
+  const todayIso = nowDate.toISOString().slice(0, 10)
+  const unreleasedIds = new Set()
+  const targetAnimes = []
+
+  for (const anime of enrichedPool) {
+    if (isAnimeUnreleased(anime, nowDate)) {
+      unreleasedIds.add(anime.id)
+    } else {
+      targetAnimes.push(anime)
+    }
+  }
+
+  if (unreleasedIds.size > 0) {
+    console.log(
+      `  🚫 Descartados ${unreleasedIds.size} animes aún no estrenados o sin fecha de estreno.`
+    )
+  }
+
   const existingFrames = await readJsonIfExists(FRAMES_FILE)
   const curatedMap = new Map()
   const generatedMap = new Map()
+  let removedFromExisting = 0
 
   if (Array.isArray(existingFrames)) {
     for (const item of existingFrames) {
-      if (!item?.anilistId || !Array.isArray(item.frames) || item.frames.length < 5) {
+      if (
+        !item?.anilistId ||
+        !Array.isArray(item.frames) ||
+        item.frames.length < 5
+      ) {
         continue
       }
       if (item.curated === true) {
         curatedMap.set(item.anilistId, item)
       } else if (resume) {
-        generatedMap.set(item.anilistId, item)
+        if (unreleasedIds.has(item.anilistId)) {
+          removedFromExisting++
+        } else {
+          generatedMap.set(item.anilistId, item)
+        }
       }
     }
   }
@@ -1737,24 +1927,6 @@ async function generateGlobalFrames({ animes, resume = false }) {
   if (curatedMap.size > 0) {
     console.log(
       `  🔒 Se conservarán intactos ${curatedMap.size} animes con "curated": true.`
-    )
-  }
-
-  const targetAnimes = await buildMergedAnimeTargetPool(
-    animes,
-    FRAMES_TOP_ANIMES
-  )
-
-  let processedIds = new Set(curatedMap.keys())
-  if (resume) {
-    const progress = await readJsonIfExists(FRAMES_PROGRESS_FILE)
-    if (Array.isArray(progress?.processedIds)) {
-      for (const id of progress.processedIds) {
-        processedIds.add(id)
-      }
-    }
-    console.log(
-      `  ↻ Reanudando desde progreso: ${processedIds.size}/${targetAnimes.length} animes procesados, ${generatedMap.size + curatedMap.size} con frames.`
     )
   }
 
@@ -1767,6 +1939,26 @@ async function generateGlobalFrames({ animes, resume = false }) {
       finalMap.set(id, entry)
     }
     return Array.from(finalMap.values())
+  }
+
+  if (resume && removedFromExisting > 0) {
+    await fs.writeFile(FRAMES_FILE, JSON.stringify(buildCombinedOutput()))
+    console.log(
+      `  💾 Eliminados ${removedFromExisting} animes no estrenados ya presentes en global-frames.json.`
+    )
+  }
+
+  let processedIds = new Set(curatedMap.keys())
+  if (resume) {
+    const progress = await readJsonIfExists(FRAMES_PROGRESS_FILE)
+    if (Array.isArray(progress?.processedIds)) {
+      for (const id of progress.processedIds) {
+        processedIds.add(id)
+      }
+    }
+    console.log(
+      `  ↻ Reanudando desde progreso: ${processedIds.size}/${targetAnimes.length} animes procesados, ${generatedMap.size + curatedMap.size} con frames.`
+    )
   }
 
   const tvDetailsCache = new Map()
@@ -1792,7 +1984,8 @@ async function generateGlobalFrames({ animes, resume = false }) {
               match.item.id,
               anime,
               apiKey,
-              tvDetailsCache
+              tvDetailsCache,
+              todayIso
             )
 
       if (!frames || frames.length < 5) {
@@ -1840,7 +2033,7 @@ async function generateGlobalFrames({ animes, resume = false }) {
   await fs.unlink(FRAMES_PROGRESS_FILE).catch(() => {})
 
   console.log(
-    `  🎬 Completado: +${addedThisRun} nuevos, ${curatedMap.size} curados intactos, ${skippedNoMatch} sin suficientes frames en TMDB.`
+    `  🎬 Completado: +${addedThisRun} nuevos, ${curatedMap.size} curados intactos, ${skippedNoMatch} sin suficientes frames en TMDB, ${unreleasedIds.size} no estrenados descartados.`
   )
   return finalFrames
 }
@@ -1871,6 +2064,11 @@ async function main() {
       (await readJsonIfExists(path.join(OUTPUT_DIR, 'global-characters.json'))) ||
       []
     await enrichExistingQuotesFile({ characters })
+    return
+  }
+
+  if (CLEAN_FRAMES_ONLY) {
+    await cleanExistingFramesFile()
     return
   }
 
