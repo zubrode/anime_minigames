@@ -7,6 +7,7 @@ import {
   fetchMultiplayerAniCardPool,
   fetchUserAniCardPool,
 } from '../services/anilistApi'
+import ReportModal from '../components/ReportModal'
 
 const IMPOSTOR_STATS_KEY = 'the_impostor_stats_by_key'
 const BASE_POINTS_NO_HINT = 20
@@ -151,6 +152,31 @@ const FEATURE_LABELS = {
   cigarette_pipe: 'Cigarrillo o pipa',
 }
 
+const OCCUPATION_LABELS = {
+  student: 'Estudiante',
+  military_soldier: 'Militar, caballero o guardia',
+  shinobi_assassin: 'Ninja, asesino o espía',
+  pirate_outlaw: 'Pirata, bandido o criminal',
+  hunter_adventurer: 'Cazador, aventurero o mercenario',
+  athlete: 'Deportista',
+  royalty_noble: 'Realeza o nobleza',
+  scientist_doctor: 'Científico, médico o inventor',
+  mage_clergy: 'Mago, sacerdote o exorcista',
+  artist_performer: 'Músico, idol o artista',
+  merchant_worker: 'Comerciante o trabajador civil',
+  none_wanderer: 'Vagabundo o sin oficio',
+}
+
+const COMBAT_STYLE_LABELS = {
+  mecha_vehicle: 'Piloto de mecha o vehículo',
+  sword_melee_weapon: 'Espada o arma blanca',
+  ranged_firearms_bow: 'Armas de fuego o arco',
+  melee_martial_arts: 'Lucha cuerpo a cuerpo',
+  magic_supernatural: 'Magia o poderes sobrenaturales',
+  intellect_strategy: 'Estrategia o intelecto',
+  non_combatant: 'No combatiente',
+}
+
 const DISTINCTIVE_GENRES = new Set([
   'Sports',
   'Mecha',
@@ -269,6 +295,17 @@ function buildTraitClues(traits) {
       const label = FEATURE_LABELS[feat] || feat
       clues.push(`Rasgo visual: ${label}`)
     }
+  }
+
+  if (traits.occupation && traits.occupation !== 'unknown') {
+    const label = OCCUPATION_LABELS[traits.occupation] || traits.occupation
+    clues.push(`Ocupación: ${label}`)
+  }
+
+  if (traits.combatStyle && traits.combatStyle !== 'unknown') {
+    const label =
+      COMBAT_STYLE_LABELS[traits.combatStyle] || traits.combatStyle
+    clues.push(`Estilo de combate: ${label}`)
   }
 
   return clues
@@ -1161,6 +1198,80 @@ function buildCharacterRound(pool, recentCategoryKeys = []) {
     }
   }
 
+  // 15. Ocupación / Rol social
+  const byOccupation = new Map()
+  for (const char of pool) {
+    const val = char.traits?.occupation
+    if (!val || val === 'unknown') continue
+    if (!byOccupation.has(val)) byOccupation.set(val, [])
+    byOccupation.get(val).push(char)
+  }
+  for (const [occupation, items] of byOccupation.entries()) {
+    if (items.length < 3) continue
+    const impostors = pool.filter((c) => {
+      const val = c.traits?.occupation
+      return val && val !== 'unknown' && val !== occupation
+    })
+    if (impostors.length > 0) {
+      const label = OCCUPATION_LABELS[occupation] || occupation
+      candidateBuilders.push({
+        typeKey: 'CHAR_TRAIT_OCCUPATION',
+        hintLabel: 'Ocupación o rol social',
+        build: () => {
+          const innocents = shuffleArray(items).slice(0, 3)
+          const impostor = pickRandom(impostors)
+          const impLabel =
+            OCCUPATION_LABELS[impostor.traits.occupation] ||
+            impostor.traits.occupation
+          return {
+            explanation: `Los otros 3 comparten la ocupación "${label}", mientras que ${impostor.name} es ${impLabel}.`,
+            detailAccessor: (c) =>
+              `Ocupación: ${OCCUPATION_LABELS[c.traits?.occupation] || '—'}`,
+            innocents,
+            impostor,
+          }
+        },
+      })
+    }
+  }
+
+  // 16. Estilo de combate
+  const byCombatStyle = new Map()
+  for (const char of pool) {
+    const val = char.traits?.combatStyle
+    if (!val || val === 'unknown') continue
+    if (!byCombatStyle.has(val)) byCombatStyle.set(val, [])
+    byCombatStyle.get(val).push(char)
+  }
+  for (const [combatStyle, items] of byCombatStyle.entries()) {
+    if (items.length < 3) continue
+    const impostors = pool.filter((c) => {
+      const val = c.traits?.combatStyle
+      return val && val !== 'unknown' && val !== combatStyle
+    })
+    if (impostors.length > 0) {
+      const label = COMBAT_STYLE_LABELS[combatStyle] || combatStyle
+      candidateBuilders.push({
+        typeKey: 'CHAR_TRAIT_COMBAT_STYLE',
+        hintLabel: 'Estilo de combate o habilidad',
+        build: () => {
+          const innocents = shuffleArray(items).slice(0, 3)
+          const impostor = pickRandom(impostors)
+          const impLabel =
+            COMBAT_STYLE_LABELS[impostor.traits.combatStyle] ||
+            impostor.traits.combatStyle
+          return {
+            explanation: `Los otros 3 tienen como estilo de combate "${label}", mientras que ${impostor.name} usa ${impLabel}.`,
+            detailAccessor: (c) =>
+              `Combate: ${COMBAT_STYLE_LABELS[c.traits?.combatStyle] || '—'}`,
+            innocents,
+            impostor,
+          }
+        },
+      })
+    }
+  }
+
   if (candidateBuilders.length === 0) {
     throw new Error(
       'No se pudieron encontrar suficientes vínculos entre los personajes de esta lista.'
@@ -1285,6 +1396,7 @@ function TheImpostor({
   const [recentCategories, setRecentCategories] = useState([])
   const [hintRevealed, setHintRevealed] = useState(false)
   const [selectedCardId, setSelectedCardId] = useState(null)
+  const [reportEntity, setReportEntity] = useState(null)
   const [currentScore, setCurrentScore] = useState(0)
   const [scoreRowId, setScoreRowId] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -1615,7 +1727,7 @@ function TheImpostor({
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            🧑‍🎤 Personajes (14 vínculos)
+            🧑‍🎤 Personajes (16 vínculos)
           </button>
         </div>
       </div>
@@ -1757,22 +1869,51 @@ function TheImpostor({
                           </p>
                         )}
                       </div>
-
-                      {hasAnswered ? (
-                        <div
-                          className={`px-2 py-1 rounded-lg text-[11px] font-semibold border ${
-                            card.isImpostor
-                              ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
-                              : 'bg-slate-950 border-slate-800 text-slate-300'
-                          }`}
-                        >
-                          {card.revealDetail}
-                        </div>
-                      ) : (
-                        <span className="text-[11px] font-semibold text-rose-300/80 group-hover:text-rose-300">
-                          Señalar como impostor →
-                        </span>
-                      )}
+{hasAnswered ? (
+                     <div className="space-y-1.5">
+                       <div
+                         className={`px-2 py-1 rounded-lg text-[11px] font-semibold border ${
+                           card.isImpostor
+                             ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                             : 'bg-slate-950 border-slate-800 text-slate-300'
+                         }`}
+                       >
+                         {card.revealDetail}
+                       </div>
+                       {mode === 'characters' && (
+                         <span
+                           role="button"
+                           tabIndex={0}
+                           onClick={(e) => {
+                             e.stopPropagation()
+                             setReportEntity({
+                               ...card,
+                               type: 'character',
+                               contextDetail: `${round.hintLabel}: ${card.revealDetail}`,
+                             })
+                           }}
+                           onKeyDown={(e) => {
+                             if (e.key === 'Enter' || e.key === ' ') {
+                               e.preventDefault()
+                               e.stopPropagation()
+                               setReportEntity({
+                                 ...card,
+                                 type: 'character',
+                                 contextDetail: `${round.hintLabel}: ${card.revealDetail}`,
+                               })
+                             }
+                           }}
+                           className="inline-block text-[11px] font-semibold text-amber-300/80 hover:text-amber-300 underline cursor-pointer"
+                         >
+                           🚩 Reportar dato
+                         </span>
+                       )}
+                     </div>
+                   ) : (
+                     <span className="text-[11px] font-semibold text-rose-300/80 group-hover:text-rose-300">
+                       Señalar como impostor →
+                     </span>
+                   )}
                     </div>
                   </button>
                 )
@@ -1823,18 +1964,43 @@ function TheImpostor({
                 </div>
               )}
 
-              <button
-                onClick={handleNextRound}
-                className="px-6 py-2.5 rounded-xl font-semibold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
-              >
-                {versus?.enabled
-                  ? `Siguiente ronda (Turno de @${nextPlayer?.name}) →`
-                  : 'Siguiente ronda →'}
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+             {mode === 'characters' && impostorCard && (
+               <button
+                 type="button"
+                 onClick={() =>
+                   setReportEntity({
+                     ...impostorCard,
+                     type: 'character',
+                     contextDetail: round.explanation,
+                   })
+                 }
+                 className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 transition cursor-pointer"
+               >
+                 🚩 Reportar dato ({impostorCard.name})
+               </button>
+             )}
+
+             <button
+               onClick={handleNextRound}
+               className="px-6 py-2.5 rounded-xl font-semibold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
+             >
+               {versus?.enabled
+                 ? `Siguiente ronda (Turno de @${nextPlayer?.name}) →`
+                 : 'Siguiente ronda →'}
+             </button>
+           </div>
             </div>
           )}
         </>
       )}
+
+      <ReportModal
+        isOpen={Boolean(reportEntity)}
+        onClose={() => setReportEntity(null)}
+        gameId="the-impostor"
+        entity={reportEntity}
+      />
     </div>
   )
 }

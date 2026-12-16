@@ -7,6 +7,7 @@ import {
   fetchMultiplayerAniCardPool,
   fetchUserAniCardPool,
 } from '../services/anilistApi'
+import ReportModal from '../components/ReportModal'
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co'
 const CUSTOM_QUESTIONS_KEY = 'aniwho_custom_questions'
@@ -163,6 +164,31 @@ const FEATURE_OPTIONS = [
   { value: 'cigarette_pipe', label: 'Cigarrillo o pipa' },
 ]
 
+const OCCUPATION_OPTIONS = [
+  { value: 'student', label: 'Estudiante' },
+  { value: 'military_soldier', label: 'Militar, caballero o guardia' },
+  { value: 'shinobi_assassin', label: 'Ninja, asesino o espía' },
+  { value: 'pirate_outlaw', label: 'Pirata, bandido o criminal' },
+  { value: 'hunter_adventurer', label: 'Cazador, aventurero o mercenario' },
+  { value: 'athlete', label: 'Deportista' },
+  { value: 'royalty_noble', label: 'Realeza o nobleza' },
+  { value: 'scientist_doctor', label: 'Científico, médico o inventor' },
+  { value: 'mage_clergy', label: 'Mago, sacerdote o exorcista' },
+  { value: 'artist_performer', label: 'Músico, idol o artista' },
+  { value: 'merchant_worker', label: 'Comerciante o trabajador civil' },
+  { value: 'none_wanderer', label: 'Vagabundo o sin oficio' },
+]
+
+const COMBAT_STYLE_OPTIONS = [
+  { value: 'mecha_vehicle', label: 'Piloto de mecha o vehículo' },
+  { value: 'sword_melee_weapon', label: 'Espada o arma blanca' },
+  { value: 'ranged_firearms_bow', label: 'Armas de fuego o arco' },
+  { value: 'melee_martial_arts', label: 'Lucha cuerpo a cuerpo' },
+  { value: 'magic_supernatural', label: 'Magia o poderes sobrenaturales' },
+  { value: 'intellect_strategy', label: 'Estrategia o intelecto' },
+  { value: 'non_combatant', label: 'No combatiente' },
+]
+
 function optionsToMap(options) {
   const map = {}
   for (const opt of options) {
@@ -178,6 +204,8 @@ const HEIGHT_LABELS = optionsToMap(HEIGHT_CATEGORY_OPTIONS)
 const AGE_GROUP_LABELS = optionsToMap(AGE_GROUP_OPTIONS)
 const SPECIES_LABELS = optionsToMap(SPECIES_OPTIONS)
 const FEATURE_LABELS = optionsToMap(FEATURE_OPTIONS)
+const OCCUPATION_LABELS = optionsToMap(OCCUPATION_OPTIONS)
+const COMBAT_STYLE_LABELS = optionsToMap(COMBAT_STYLE_OPTIONS)
 
 const INITIAL_RANGE_BOUNDS = {
   'A-E': ['A', 'E'],
@@ -613,6 +641,42 @@ function buildCharacterTemplates(allTags, includePhysicalTraits) {
               return null
             }
             return target.traits.features.includes(val)
+          },
+        },
+        {
+          id: 'trait_occupation',
+          group: '⚔️ Rol y Estilo de Combate',
+          label: 'Ocupación / Rol social',
+          prefix: '¿Su ocupación o rol es',
+          suffix: '?',
+          options: OCCUPATION_OPTIONS,
+          evaluate: (target, val) => {
+            if (
+              !target.traits ||
+              !target.traits.occupation ||
+              target.traits.occupation === 'unknown'
+            ) {
+              return null
+            }
+            return target.traits.occupation === val
+          },
+        },
+        {
+          id: 'trait_combat_style',
+          group: '⚔️ Rol y Estilo de Combate',
+          label: 'Estilo de combate',
+          prefix: '¿Su estilo de combate es',
+          suffix: '?',
+          options: COMBAT_STYLE_OPTIONS,
+          evaluate: (target, val) => {
+            if (
+              !target.traits ||
+              !target.traits.combatStyle ||
+              target.traits.combatStyle === 'unknown'
+            ) {
+              return null
+            }
+            return target.traits.combatStyle === val
           },
         },
       ]
@@ -1443,6 +1507,7 @@ function AniWho({
 
   const [accuseMode, setAccuseMode] = useState(false)
   const [inspectedCard, setInspectedCard] = useState(null)
+  const [reportEntity, setReportEntity] = useState(null)
   const [winnerInfo, setWinnerInfo] = useState(null)
 
   const [selectedTemplateId, setSelectedTemplateId] = useState('char_gender')
@@ -2253,6 +2318,21 @@ function AniWho({
                         {formatTraitLabel(traits.species, SPECIES_LABELS)}
                       </span>
                     </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-400">Ocupación:</span>
+                      <span className="font-semibold text-white">
+                        {formatTraitLabel(traits.occupation, OCCUPATION_LABELS)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-400">Estilo de combate:</span>
+                      <span className="font-semibold text-white">
+                        {formatTraitLabel(
+                          traits.combatStyle,
+                          COMBAT_STYLE_LABELS
+                        )}
+                      </span>
+                    </div>
                     <div>
                       <span className="text-slate-400 block mb-1">
                         Rasgos y accesorios:
@@ -2316,15 +2396,24 @@ function AniWho({
             )}
           </div>
 
-          <div className="px-5 py-3 bg-slate-950/60 border-t border-slate-800 text-right">
-            <button
-              type="button"
-              onClick={() => setInspectedCard(null)}
-              className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white transition cursor-pointer"
-            >
-              Cerrar ficha
-            </button>
-          </div>
+          <div className="px-5 py-3 bg-slate-950/60 border-t border-slate-800 flex items-center justify-end gap-2">
+         {inspectedCard.type === 'character' && (
+           <button
+             type="button"
+             onClick={() => setReportEntity(inspectedCard)}
+             className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 transition cursor-pointer"
+           >
+             🚩 Reportar dato
+           </button>
+         )}
+         <button
+           type="button"
+           onClick={() => setInspectedCard(null)}
+           className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white transition cursor-pointer"
+         >
+           Cerrar ficha
+         </button>
+       </div>
         </div>
       </div>
     )
@@ -2858,13 +2947,35 @@ function AniWho({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={handleStartNextRound}
-              className="px-7 py-3 rounded-xl font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
-            >
-              ↻ Jugar otra ronda
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+           {entityMode === 'character' && targetP1 && (
+             <button
+               type="button"
+               onClick={() => setReportEntity(targetP1)}
+               className="px-4 py-3 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 transition cursor-pointer"
+             >
+               🚩 Reportar {targetP1.name}
+             </button>
+           )}
+
+           {entityMode === 'character' && playMode === '2p' && targetP2 && (
+             <button
+               type="button"
+               onClick={() => setReportEntity(targetP2)}
+               className="px-4 py-3 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 transition cursor-pointer"
+             >
+               🚩 Reportar {targetP2.name}
+             </button>
+           )}
+
+           <button
+             type="button"
+             onClick={handleStartNextRound}
+             className="px-7 py-3 rounded-xl font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
+           >
+             ↻ Jugar otra ronda
+           </button>
+         </div>
           </div>
         </div>
       ) : (
@@ -3255,6 +3366,13 @@ function AniWho({
 
       {renderInspectorModal()}
       {renderCustomQuestionsModal()}
+
+      <ReportModal
+        isOpen={Boolean(reportEntity)}
+        onClose={() => setReportEntity(null)}
+        gameId="ani-who"
+        entity={reportEntity}
+      />
     </div>
   )
 }

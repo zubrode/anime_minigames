@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { DIFFICULTY_META, generateConnectionsBoard } from '../data/connectionRules'
 import {
   fetchImpostorCharactersGlobal,
   fetchImpostorCharactersMultiplayer,
   fetchImpostorCharactersUser,
 } from '../services/anilistApi'
+import ReportModal from '../components/ReportModal'
 
 const MAX_LIVES = 5
 const POINTS_PER_LIFE = 20
@@ -102,7 +103,7 @@ async function loadEnrichedCharactersPool(
 ) {
   const singlePlayer = player1 || player2
 
-  let rawChars = []
+  let rawChars
   if (source === 'multi' && player1 && player2) {
     rawChars = await fetchImpostorCharactersMultiplayer(
       player1.name,
@@ -163,6 +164,7 @@ function AniConnections({
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [reportEntity, setReportEntity] = useState(null)
 
   const activeDifficulty =
     DIFFICULTIES.find((d) => d.id === difficulty) || DIFFICULTIES[1]
@@ -190,12 +192,12 @@ function AniConnections({
     setLastRoundPoints(0)
   }
 
-  function createBoardErrorMessage() {
+  const createBoardErrorMessage = useCallback(() => {
     if (source === 'global') {
       return 'No se pudo generar un tablero sin ambigüedades en este intento. Pulsa Reintentar para generar uno nuevo.'
     }
-    return 'No se pudieron formar 4 grupos exclusivos con esta lista (faltan suficientes personajes distintos o rasgos). Prueba a activar "Plan to Watch", cambiar a "Cualquiera" o jugar en modo Global.'
-  }
+    return 'No se pudieron formar 4 grupos exclusivos con esta lista (faltan suficientes personajes distintos o rasgos compatibles).'
+  }, [source])
 
   useEffect(() => {
     let isCancelled = false
@@ -241,6 +243,7 @@ function AniConnections({
     player2,
     combineMode,
     includePlanning,
+    createBoardErrorMessage,
   ])
 
   function handleSelectSource(newSource) {
@@ -671,13 +674,26 @@ function AniConnections({
                             alt={char.name}
                             className="w-14 h-20 rounded-lg object-cover object-top shrink-0 bg-slate-800"
                           />
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <p className="text-xs font-bold text-white line-clamp-2 leading-tight">
                               {char.name}
                             </p>
                             <p className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">
                               {char.primaryAnimeTitle}
                             </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReportEntity({
+                                  ...char,
+                                  type: 'character',
+                                  contextDetail: `Grupo: ${group.title}`,
+                                })
+                              }
+                              className="mt-1 text-[10px] font-semibold text-amber-300/80 hover:text-amber-300 underline cursor-pointer"
+                            >
+                              🚩 Reportar
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -728,13 +744,26 @@ function AniConnections({
                             alt={char.name}
                             className="w-14 h-20 rounded-lg object-cover object-top shrink-0 bg-slate-800"
                           />
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <p className="text-xs font-bold text-white line-clamp-2 leading-tight">
                               {char.name}
                             </p>
                             <p className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">
                               {char.primaryAnimeTitle}
                             </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReportEntity({
+                                  ...char,
+                                  type: 'character',
+                                  contextDetail: `Grupo: ${group.title}`,
+                                })
+                              }
+                              className="mt-1 text-[10px] font-semibold text-amber-300/80 hover:text-amber-300 underline cursor-pointer"
+                            >
+                              🚩 Reportar
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -877,10 +906,56 @@ function AniConnections({
                   </button>
                 )}
               </div>
+
+              {groups.length > 0 && (
+                <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-center gap-2 text-xs">
+                  <span className="text-slate-400">
+                    ¿Algún dato mal en este tablero?
+                  </span>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      const chosenId = Number(e.target.value)
+                      if (!chosenId) return
+                      for (const g of groups) {
+                        const found = g.characters.find((c) => c.id === chosenId)
+                        if (found) {
+                          setReportEntity({
+                            ...found,
+                            type: 'character',
+                            contextDetail: `Grupo: ${g.title}`,
+                          })
+                          break
+                        }
+                      }
+                      e.target.value = ''
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 font-semibold cursor-pointer"
+                  >
+                    <option value="">
+                      🚩 Elegir personaje para reportar...
+                    </option>
+                    {groups.flatMap((g) =>
+                      g.characters.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({g.title})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              )}
             </div>
           )}
         </div>
       )}
+
+      <ReportModal
+        isOpen={Boolean(reportEntity)}
+        onClose={() => setReportEntity(null)}
+        gameId="ani-connections"
+        entity={reportEntity}
+      />
     </div>
   )
 }

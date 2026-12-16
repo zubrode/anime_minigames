@@ -37,6 +37,8 @@ An interactive web application of anime-themed minigames powered by the public *
 - **AniList Public Profile Sync:** Connect any public AniList username (with avatar display) to filter game pools using that user's personal anime list instead of the global catalog.
 - **Serverless Architecture & Vercel Deployment:** Hosted on **Vercel** for seamless online access across devices, querying APIs directly or via static snapshots and persisting user scores via Supabase without a custom backend server.
 - **Character Physical Traits Dataset & Pipeline**: Curated static database (`public/data/character-traits.json`) covering 2,073 unique characters across the Global Top 750 and personal AniList collections with controlled-vocabulary physical attributes, backed by incremental Node.js extraction and schema-validation scripts (`scripts/export-pending-traits.mjs`, `scripts/merge-and-validate-traits.mjs`).
+- **Base de datos enriquecida de personajes**: Más de 2.100 personajes clasificados con rasgos físicos, accesorios, **ocupación** y **estilo de combate** para potenciar la profundidad de *AniWho?*, *El Impostor* y *AniConnections*.
+- **Sistema de reporte de datos integrado**: Botón y modal reutilizable conectado a Supabase para que los jugadores puedan reportar atributos incorrectos o sugerir correcciones directamente desde las fichas o pantallas de resumen.
 ---
 
 ## 🛠️ Tech Stack

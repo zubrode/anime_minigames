@@ -238,3 +238,47 @@ export async function fetchLeaderboardData() {
     scores: scoresRes.data || [],
   }
 }
+
+const LOCAL_REPORTS_KEY = 'ani_trait_reports_fallback'
+
+export async function submitTraitReport({
+  gameId,
+  entityType = 'character',
+  entityId,
+  entityName,
+  field,
+  currentValue = '',
+  suggestedValue = '',
+  notes = '',
+}) {
+  const payload = {
+    game_id: String(gameId || 'unknown'),
+    entity_type: String(entityType || 'character'),
+    entity_id: String(entityId),
+    entity_name: String(entityName || 'Unknown'),
+    field: String(field),
+    current_value: String(currentValue ?? ''),
+    suggested_value: String(suggestedValue ?? ''),
+    notes: String(notes ?? '').trim(),
+  }
+
+  if (!supabase) {
+    const prev = JSON.parse(localStorage.getItem(LOCAL_REPORTS_KEY) || '[]')
+    prev.push({ ...payload, created_at: new Date().toISOString() })
+    localStorage.setItem(LOCAL_REPORTS_KEY, JSON.stringify(prev))
+    return { ok: true, local: true }
+  }
+
+  const { data: authData } = await supabase.auth.getUser()
+  const userId = authData?.user?.id || null
+
+  const { error } = await supabase
+    .from('trait_reports')
+    .insert([{ ...payload, user_id: userId }])
+
+  if (error) {
+    throw new Error(`No se pudo enviar el reporte (${error.message})`)
+  }
+
+  return { ok: true, local: false }
+}

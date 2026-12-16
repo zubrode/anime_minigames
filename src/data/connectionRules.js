@@ -316,13 +316,6 @@ export const CONNECTION_RULES = [
     match: (char) => hasTraitFeature(char, 'tattoo_markings'),
   },
   {
-    id: 'feature_sword_weapon',
-    family: 'feature',
-    difficulty: 2,
-    title: 'Usan espada o arma',
-    match: (char) => hasTraitFeature(char, 'sword_weapon'),
-  },
-  {
     id: 'feature_cigarette_pipe',
     family: 'feature',
     difficulty: 2,
@@ -336,10 +329,134 @@ export const CONNECTION_RULES = [
     title: 'Tienen cuernos u orejas especiales',
     match: (char) => hasTraitFeature(char, 'horns_ears'),
   },
+  {
+    id: 'occ_student',
+    family: 'occupation',
+    difficulty: 2,
+    title: 'Son estudiantes',
+    match: (char) => hasTraitField(char, 'occupation', 'student'),
+  },
+  {
+    id: 'occ_military_soldier',
+    family: 'occupation',
+    difficulty: 2,
+    title: 'Militares, caballeros o guardias',
+    match: (char) => hasTraitField(char, 'occupation', 'military_soldier'),
+  },
+  {
+    id: 'occ_pirate_outlaw',
+    family: 'occupation',
+    difficulty: 2,
+    title: 'Piratas, bandidos o criminales',
+    match: (char) => hasTraitField(char, 'occupation', 'pirate_outlaw'),
+  },
+  {
+    id: 'occ_athlete',
+    family: 'occupation',
+    difficulty: 2,
+    title: 'Deportistas',
+    match: (char) => hasTraitField(char, 'occupation', 'athlete'),
+  },
+  {
+    id: 'combat_sword_melee_weapon',
+    family: 'combatStyle',
+    difficulty: 2,
+    title: 'Pelean con espada o arma blanca',
+    match: (char) =>
+      hasTraitField(char, 'combatStyle', 'sword_melee_weapon'),
+  },
+  {
+    id: 'combat_ranged_firearms_bow',
+    family: 'combatStyle',
+    difficulty: 2,
+    title: 'Usan armas de fuego o arco',
+    match: (char) =>
+      hasTraitField(char, 'combatStyle', 'ranged_firearms_bow'),
+  },
+  {
+    id: 'combat_mecha_vehicle',
+    family: 'combatStyle',
+    difficulty: 2,
+    title: 'Pilotan mechas o vehículos de combate',
+    match: (char) => hasTraitField(char, 'combatStyle', 'mecha_vehicle'),
+  },
 
   // ======================================================
   // NIVEL 3 — DIFÍCIL (Azul)
   // ======================================================
+  {
+    id: 'occ_shinobi_assassin',
+    family: 'occupation',
+    difficulty: 3,
+    title: 'Ninjas, asesinos o espías',
+    match: (char) => hasTraitField(char, 'occupation', 'shinobi_assassin'),
+  },
+  {
+    id: 'occ_hunter_adventurer',
+    family: 'occupation',
+    difficulty: 3,
+    title: 'Cazadores, aventureros o mercenarios',
+    match: (char) => hasTraitField(char, 'occupation', 'hunter_adventurer'),
+  },
+  {
+    id: 'occ_royalty_noble',
+    family: 'occupation',
+    difficulty: 3,
+    title: 'Pertenecen a la realeza o nobleza',
+    match: (char) => hasTraitField(char, 'occupation', 'royalty_noble'),
+  },
+  {
+    id: 'occ_scientist_doctor',
+    family: 'occupation',
+    difficulty: 3,
+    title: 'Científicos, médicos o inventores',
+    match: (char) => hasTraitField(char, 'occupation', 'scientist_doctor'),
+  },
+  {
+    id: 'occ_mage_clergy',
+    family: 'occupation',
+    difficulty: 3,
+    title: 'Magos, sacerdotes o exorcistas',
+    match: (char) => hasTraitField(char, 'occupation', 'mage_clergy'),
+  },
+  {
+    id: 'occ_artist_performer',
+    family: 'occupation',
+    difficulty: 3,
+    title: 'Músicos, idols o artistas',
+    match: (char) => hasTraitField(char, 'occupation', 'artist_performer'),
+  },
+  {
+    id: 'combat_melee_martial_arts',
+    family: 'combatStyle',
+    difficulty: 3,
+    title: 'Luchadores cuerpo a cuerpo',
+    match: (char) =>
+      hasTraitField(char, 'combatStyle', 'melee_martial_arts'),
+  },
+  {
+    id: 'combat_magic_supernatural',
+    family: 'combatStyle',
+    difficulty: 3,
+    title: 'Combaten con magia o poderes sobrenaturales',
+    match: (char) =>
+      hasTraitField(char, 'combatStyle', 'magic_supernatural'),
+  },
+  {
+    id: 'combat_intellect_strategy',
+    family: 'combatStyle',
+    difficulty: 3,
+    title: 'Estrategas o genios que no pelean físicamente',
+    match: (char) =>
+      hasTraitField(char, 'combatStyle', 'intellect_strategy'),
+  },
+  {
+    id: 'combat_non_combatant',
+    family: 'combatStyle',
+    difficulty: 3,
+    title: 'Personajes no combatientes',
+    match: (char) => hasTraitField(char, 'combatStyle', 'non_combatant'),
+  },
   {
     id: 'pop_superstars',
     family: 'popularity',

@@ -1,12 +1,15 @@
+// scripts/export-pending-traits.mjs
 import fs from 'node:fs'
 import path from 'node:path'
 
 const CHARS_PATH = path.resolve('public/data/global-characters.json')
 const TRAITS_PATH = path.resolve('public/data/character-traits.json')
 const OUT_DIR = path.resolve('scripts/batches')
-const BATCH_SIZE = 80
 
-// 👇 PON AQUÍ VUESTROS DOS USERNAMES DE ANILIST:
+const ENRICH_MODE = process.argv.includes('--enrich')
+const BATCH_SIZE = ENRICH_MODE ? 150 : 80
+
+// 👇 USERNAMES DE ANILIST:
 const USERS = ['bluefox284', 'mzubiriar']
 
 const ANILIST_URL = 'https://graphql.anilist.co'
@@ -57,8 +60,13 @@ async function fetchUserCharacters(userName) {
   return chars
 }
 
+function needsEnrichment(traitEntry) {
+  if (!traitEntry) return true
+  return !traitEntry.occupation || !traitEntry.combatStyle
+}
+
 async function main() {
-  // 1. Cargar Top 750 global
+  // 1. Cargar Top global
   const rawGlobal = JSON.parse(fs.readFileSync(CHARS_PATH, 'utf-8'))
   const allCandidates = rawGlobal.map((c) => ({
     id: String(c.id),
@@ -83,9 +91,15 @@ async function main() {
   const pending = []
 
   for (const c of allCandidates) {
-    if (seen.has(c.id) || existingTraits[c.id]) continue
+    if (seen.has(c.id)) continue
     seen.add(c.id)
-    pending.push(c)
+
+    const current = existingTraits[c.id]
+    if (!current) {
+      pending.push(c)
+    } else if (ENRICH_MODE && needsEnrichment(current)) {
+      pending.push(c)
+    }
   }
 
   // Limpiar lotes antiguos antes de escribir los nuevos
@@ -102,7 +116,9 @@ async function main() {
     )
   }
 
-  console.log(`\nTotal únicos (Global + Listas): ${seen.size} | Pendientes: ${pending.length} | Lotes creados: ${Math.ceil(pending.length / BATCH_SIZE)}`)
+  console.log(
+    `\nModo: ${ENRICH_MODE ? 'ENRIQUECIMIENTO (--enrich)' : 'SOLO NUEVOS'} | Total únicos: ${seen.size} | Pendientes: ${pending.length} | Lotes creados: ${Math.ceil(pending.length / BATCH_SIZE)}`
+  )
 }
 
 main()
